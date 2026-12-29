@@ -1,6 +1,7 @@
 import sqlite3
-from .models import SystemSnapshot
 from datetime import datetime, timedelta
+
+from .models import SystemSnapshot
 
 DB_PATH = "/home/pi/pvs6-monitor/pvs6_data.db"
 

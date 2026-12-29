@@ -1,21 +1,23 @@
 import sqlite3
-from datetime import date as date_type, datetime, timedelta
-from typing import Literal, Optional
+from datetime import date as date_type
+from datetime import datetime, timedelta
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
-from .models import SystemSnapshot, PanelSnapshot
-from .queries import (
-    get_latest_system,
-    get_latest_panels,
-    get_day_history,
-    get_hourly_history,
-    get_db_connection,   # ← REQUIRED for the daily summary endpoint
-)
+from . import queries
+from . import summary as energy_summary
 from .health import router as health_router
-from . import queries, summary as energy_summary
+from .models import PanelSnapshot, SystemSnapshot
+from .queries import (
+    get_day_history,
+    get_db_connection,  # ← REQUIRED for the daily summary endpoint
+    get_hourly_history,
+    get_latest_panels,
+    get_latest_system,
+)
 
 app = FastAPI(title="PVS6 Solar API")
 app.include_router(health_router)
@@ -107,7 +109,7 @@ Period = Literal["day", "week", "month", "year"]
 
 
 @app.get("/api/summary")
-def api_summary(period: Period = "day", date: Optional[date_type] = None):
+def api_summary(period: Period = "day", date: date_type | None = None):
     """Generation / grid / home-use energy (kWh) bucketed for charting."""
     conn = sqlite3.connect(queries.DB_PATH)
     try:
@@ -117,7 +119,7 @@ def api_summary(period: Period = "day", date: Optional[date_type] = None):
 
 
 @app.get("/api/summary/export")
-def api_summary_export(period: Period = "week", date: Optional[date_type] = None):
+def api_summary_export(period: Period = "week", date: date_type | None = None):
     """Hourly CSV for the period; each row is stamped with the end of its hour."""
     anchor = date or date_type.today()
     conn = sqlite3.connect(queries.DB_PATH)
@@ -145,6 +147,7 @@ def get_mode():
 @app.get("/api/system/current")
 def api_system_current():
     import sqlite3
+
     from .queries import DB_PATH
 
     conn = sqlite3.connect(DB_PATH)
@@ -292,7 +295,7 @@ def api_daily_summary(date: str):
             "net_kwh": round(net, 3)
         }
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/summary/weekly")
@@ -332,7 +335,7 @@ def api_weekly_summary(date: str):
 
         return compute_summary(first, last)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/summary/monthly")
@@ -382,7 +385,7 @@ def api_monthly_summary(date: str):
 
         return compute_summary(first, last)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/summary/yearly")
@@ -430,5 +433,5 @@ def api_yearly_summary(date: str):
 
         return compute_summary(first, last)
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(e))
