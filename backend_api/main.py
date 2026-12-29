@@ -1,15 +1,23 @@
-from fastapi import FastAPI
+import sqlite3
+from datetime import date as date_type
+from datetime import datetime, timedelta
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 
-from .models import SystemSnapshot, PanelSnapshot
-from .queries import (
-    get_latest_system,
-    get_latest_panels,
-    get_day_history,
-    get_hourly_history,
-)
+from . import queries
+from . import summary as energy_summary
 from .health import router as health_router
-
+from .models import PanelSnapshot, SystemSnapshot
+from .queries import (
+    get_day_history,
+    get_db_connection,  # ← REQUIRED for the daily summary endpoint
+    get_hourly_history,
+    get_latest_panels,
+    get_latest_system,
+)
 
 app = FastAPI(title="PVS6 Solar API")
 app.include_router(health_router)
@@ -97,6 +105,36 @@ def api_history_day_hourly(date: str):
     return get_hourly_history(date)
 
 
+Period = Literal["day", "week", "month", "year"]
+
+
+@app.get("/api/summary")
+def api_summary(period: Period = "day", date: date_type | None = None):
+    """Generation / grid / home-use energy (kWh) bucketed for charting."""
+    conn = sqlite3.connect(queries.DB_PATH)
+    try:
+        return energy_summary.summary(conn, period, date or date_type.today())
+    finally:
+        conn.close()
+
+
+@app.get("/api/summary/export")
+def api_summary_export(period: Period = "week", date: date_type | None = None):
+    """Hourly CSV for the period; each row is stamped with the end of its hour."""
+    anchor = date or date_type.today()
+    conn = sqlite3.connect(queries.DB_PATH)
+    try:
+        body = energy_summary.hourly_csv(conn, period, anchor)
+    finally:
+        conn.close()
+    return Response(
+        body,
+        media_type="text/csv",
+        headers={"Content-Disposition":
+                 f'attachment; filename="pvs6_{period}_{anchor.isoformat()}.csv"'},
+    )
+
+
 @app.get("/mode")
 def get_mode():
     try:
@@ -109,6 +147,7 @@ def get_mode():
 @app.get("/api/system/current")
 def api_system_current():
     import sqlite3
+
     from .queries import DB_PATH
 
     conn = sqlite3.connect(DB_PATH)
@@ -129,12 +168,18 @@ def api_system_current():
 
     ts, solar, load, grid = row
 
+    # ⭐ NEW: get panel temperatures
+    panels = get_latest_panels()
+    temps = [p["heatsink_temp_c"] for p in panels if p["heatsink_temp_c"] is not None]
+    avg_temp_c = sum(temps) / len(temps) if temps else None
+
     return {
         "timestamp": ts,
         "solar_kw": solar,
         "load_kw": load,
         "net_kw": solar - load,
-        "grid_kw": grid
+        "grid_kw": grid,
+        "temperature_c": avg_temp_c   # ⭐ NEW FIELD
     }
 
 
@@ -176,3 +221,217 @@ def api_panels():
     panels.sort(key=lambda p: p.physical_label)
 
     return panels
+
+def compute_summary(first, last):
+    prod = last["production_lifetime_kwh"] - first["production_lifetime_kwh"]
+    imp  = last["grid_imported_lifetime_kwh"] - first["grid_imported_lifetime_kwh"]
+    exp  = last["grid_exported_lifetime_kwh"] - first["grid_exported_lifetime_kwh"]
+
+    cons = prod + imp - exp
+    net  = prod - cons
+
+    return {
+        "production_kwh": round(prod, 3),
+        "consumption_kwh": round(cons, 3),
+        "grid_import_kwh": round(imp, 3),
+        "grid_export_kwh": round(exp, 3),
+        "net_kwh": round(net, 3)
+    }
+
+@app.get("/api/summary/daily")
+def api_daily_summary(date: str):
+    """
+    Returns daily totals for production, consumption, import, export, and net.
+    Example: /api/summary/daily?date=2026-05-13
+    """
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+
+        # Convert YYYY-MM-DD to start/end timestamps
+        start_dt = datetime.strptime(date, "%Y-%m-%d")
+        end_dt = start_dt + timedelta(days=1) - timedelta(seconds=1)
+
+        start_ts = int(start_dt.timestamp())
+        end_ts = int(end_dt.timestamp())
+
+        # First sample
+        cur.execute("""
+            SELECT *
+            FROM readings
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp ASC
+            LIMIT 1;
+        """, (start_ts, end_ts))
+        first = cur.fetchone()
+
+        # Last sample
+        cur.execute("""
+            SELECT *
+            FROM readings
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp DESC
+            LIMIT 1;
+        """, (start_ts, end_ts))
+        last = cur.fetchone()
+
+        if not first or not last:
+            return {"error": "No data for this date"}
+
+        # Extract cumulative values
+        prod = last["production_lifetime_kwh"] - first["production_lifetime_kwh"]
+        imp  = last["grid_imported_lifetime_kwh"] - first["grid_imported_lifetime_kwh"]
+        exp  = last["grid_exported_lifetime_kwh"] - first["grid_exported_lifetime_kwh"]
+
+        # Compute consumption and net
+        cons = prod + imp - exp
+        net  = prod - cons
+
+        return {
+            "production_kwh": round(prod, 3),
+            "consumption_kwh": round(cons, 3),
+            "grid_import_kwh": round(imp, 3),
+            "grid_export_kwh": round(exp, 3),
+            "net_kwh": round(net, 3)
+        }
+
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/summary/weekly")
+def api_weekly_summary(date: str):
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+
+        end_dt = datetime.strptime(date, "%Y-%m-%d")
+        start_dt = end_dt - timedelta(days=6)
+
+        start_ts = int(start_dt.replace(hour=0, minute=0, second=0).timestamp())
+        end_ts = int(end_dt.replace(hour=23, minute=59, second=59).timestamp())
+
+        # First sample of the week
+        cur.execute("""
+            SELECT *
+            FROM readings
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp ASC
+            LIMIT 1;
+        """, (start_ts, end_ts))
+        first = cur.fetchone()
+
+        # Last sample of the week
+        cur.execute("""
+            SELECT *
+            FROM readings
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp DESC
+            LIMIT 1;
+        """, (start_ts, end_ts))
+        last = cur.fetchone()
+
+        if not first or not last:
+            return {"error": "No data for this week"}
+
+        return compute_summary(first, last)
+
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/summary/monthly")
+def api_monthly_summary(date: str):
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+
+        dt = datetime.strptime(date, "%Y-%m-%d")
+
+        # First day of month
+        start_dt = dt.replace(day=1, hour=0, minute=0, second=0)
+
+        # Last day of month
+        if dt.month == 12:
+            next_month = dt.replace(year=dt.year + 1, month=1, day=1)
+        else:
+            next_month = dt.replace(month=dt.month + 1, day=1)
+
+        end_dt = next_month - timedelta(seconds=1)
+
+        start_ts = int(start_dt.timestamp())
+        end_ts = int(end_dt.timestamp())
+
+        # First sample of the month
+        cur.execute("""
+            SELECT *
+            FROM readings
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp ASC
+            LIMIT 1;
+        """, (start_ts, end_ts))
+        first = cur.fetchone()
+
+        # Last sample of the month
+        cur.execute("""
+            SELECT *
+            FROM readings
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp DESC
+            LIMIT 1;
+        """, (start_ts, end_ts))
+        last = cur.fetchone()
+
+        if not first or not last:
+            return {"error": "No data for this month"}
+
+        return compute_summary(first, last)
+
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/summary/yearly")
+def api_yearly_summary(date: str):
+    """
+    Example: /api/summary/yearly?date=2026
+    """
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+
+        year = int(date)
+
+        # Start of year
+        start_dt = datetime(year, 1, 1, 0, 0, 0)
+
+        # End of year
+        end_dt = datetime(year, 12, 31, 23, 59, 59)
+
+        start_ts = int(start_dt.timestamp())
+        end_ts = int(end_dt.timestamp())
+
+        # First sample of the year
+        cur.execute("""
+            SELECT *
+            FROM readings
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp ASC
+            LIMIT 1;
+        """, (start_ts, end_ts))
+        first = cur.fetchone()
+
+        # Last sample of the year
+        cur.execute("""
+            SELECT *
+            FROM readings
+            WHERE timestamp BETWEEN ? AND ?
+            ORDER BY timestamp DESC
+            LIMIT 1;
+        """, (start_ts, end_ts))
+        last = cur.fetchone()
+
+        if not first or not last:
+            return {"error": "No data for this year"}
+
+        return compute_summary(first, last)
+
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=str(e))

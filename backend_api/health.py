@@ -1,7 +1,8 @@
-from fastapi import APIRouter
-from datetime import datetime
-import sqlite3
 import os
+import sqlite3
+from datetime import datetime
+
+from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -41,7 +42,7 @@ def health_check():
         else:
             status["collector"] = "no_data"
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         status["database"] = f"error: {e}"
 
     return status

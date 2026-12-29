@@ -40,11 +40,11 @@ Dependencies:
   pip install requests
 """
 
-# import systemd.daemon
 import argparse
 import base64
 import json
 import os
+import socket
 import sqlite3
 import sys
 import time
@@ -62,6 +62,20 @@ except ImportError:
 
 # Suppress HTTPS certificate warnings (PVS6 uses a self-signed cert)
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+def sd_notify(message: str) -> None:
+    """Send a status message to systemd (e.g. "WATCHDOG=1"). No-op outside systemd."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):  # abstract socket namespace
+        addr = "\0" + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.sendto(message.encode(), addr)
+    except OSError:
+        pass  # never let a notify failure break collection
+
 
 # --- Constants ---
 
@@ -440,6 +454,9 @@ class PVS6Client:
 def init_db(db_path: str) -> sqlite3.Connection:
     """Initialize the SQLite database and return a connection."""
     conn = sqlite3.connect(db_path)
+    # WAL lets the nightly backup (VACUUM INTO) read while the collector keeps writing.
+    # The mode is stored in the database file, so this is a no-op once set.
+    conn.execute("PRAGMA journal_mode=WAL")
 
     # System-level readings
     conn.execute("""
@@ -717,9 +734,8 @@ def cmd_collect(client: PVS6Client, db_path: str, interval: int) -> None:
     while True:
         start_time = time.time()   # mark loop start
         
-        # watchdog added 04/06/2026
-        
-        #systemd.daemon.notify("WATCHDOG=1")
+        # Tell systemd's watchdog we're alive (unit has WatchdogSec=40)
+        sd_notify("WATCHDOG=1")
 
         try:
             r = client.get_readings()

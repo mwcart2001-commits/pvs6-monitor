@@ -2,6 +2,9 @@
 import { ref, onMounted } from "vue";
 import DailyChart from "../components/DailyChart.vue";
 import DailyHourlyChart from "../components/DailyHourlyChart.vue";
+import EnergySummaryChart from "../components/EnergySummaryChart.vue";
+import CurrentPowerStatus from "../components/CurrentPowerStatus.vue"
+import EnergySummary from "../components/EnergySummary.vue"
 
 const view = ref("hourly");
 //const view = ref("power");
@@ -22,15 +25,15 @@ onMounted(async () => {
 </script>
 
 <template>
-  <!-- ⭐ Mode Badge -->
-  <div class="mode-badge" :class="mode">
-    {{ mode.toUpperCase() }} MODE
-  </div>
-
   <div class="p-6 space-y-6">
+    <!-- Page Title -->
+    <h1 class="text-xl font-semibold tracking-tight">Current System Status</h1>
 
-    <!-- Toggle Buttons -->
-    <div class="flex gap-3 mb-4">
+
+    <CurrentPowerStatus />
+
+    <!-- Toggle Buttons (moved below) -->
+    <div class="flex gap-3 mb-4 justify-center">
       <button
         @click="view = 'power'"
         :class="[
@@ -54,15 +57,30 @@ onMounted(async () => {
       >
         Hourly Energy (kWh)
       </button>
+
+      <button
+        @click="view = 'summary'"
+        :class="[
+          'px-4 py-2 rounded font-medium',
+          view === 'summary'
+            ? 'bg-blue-600 text-white'
+            : 'bg-gray-200 text-gray-700'
+        ]"
+      >
+        Energy Summary
+      </button>
     </div>
 
     <!-- Chart Display -->
     <div>
       <DailyHourlyChart v-if="view === 'hourly'" />
       <DailyChart v-if="view === 'power'" />
+      <EnergySummaryChart v-if="view === 'summary'" />
     </div>
+
   </div>
 </template>
+
 
 <style>
 /* ⭐ Mode Badge Styles */
