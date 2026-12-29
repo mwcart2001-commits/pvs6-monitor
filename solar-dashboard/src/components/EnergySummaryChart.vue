@@ -55,9 +55,6 @@
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import Chart from "chart.js/auto";
 
-// Same host as the dashboard, API port (matches the other charts' direct-to-API calls).
-const API = `http://${window.location.hostname}:8000`;
-
 const periods = [
   { value: "day", label: "Day (24 h)" },
   { value: "week", label: "Week (7 d)" },
@@ -78,7 +75,7 @@ const error = ref("");
 let chart = null;
 
 const query = computed(() => `period=${period.value}&date=${selectedDate.value}`);
-const exportUrl = computed(() => `${API}/api/summary/export?${query.value}`);
+const exportUrl = computed(() => `/api/summary/export?${query.value}`);
 const rangeText = computed(() =>
   range.value ? `${range.value.start.replace("T", " ")} to ${range.value.end.replace("T", " ")}` : ""
 );
@@ -92,7 +89,7 @@ async function loadData() {
   error.value = "";
   let data;
   try {
-    const res = await fetch(`${API}/api/summary?${query.value}`);
+    const res = await fetch(`/api/summary?${query.value}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (e) {

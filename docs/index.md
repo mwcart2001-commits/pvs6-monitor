@@ -1,45 +1,88 @@
-# 🌞 Solar Monitoring Platform  
-A modular, reliable, and analytics‑driven solar monitoring system for Raspberry Pi or small‑scale servers. This platform collects panel‑level data, stores it efficiently, exposes a FastAPI backend, and presents a clean dashboard UI with long‑term insights, alerts, and automated backups.
+# ☀️ PVS6 Monitoring System
+
+A local‑first, full‑stack solar monitoring platform built for reliability, clarity, and long‑term maintainability.
+
+![Status](https://img.shields.io/badge/status-active-brightgreen)
+![Version](https://img.shields.io/badge/version-v0.4.0-blue)
+![Docs](https://img.shields.io/badge/docs-live-success)
+
+---
+## 📝 About This Project
+
+The PVS6 Monitoring System is a modular, full‑stack solar monitoring platform built to run locally without cloud dependencies. It demonstrates engineering depth across:
+
+- Embedded data collection  
+- Backend API design  
+- Frontend visualization  
+- Systemd service orchestration  
+- Backup and reliability engineering  
+
+This documentation site serves as both a technical reference and a portfolio artifact.
+
+### 🚀 Getting Started
+- 📘 **[System Overview](system-overview.md)**  
+  High‑level description of the system.
+
+- 🗺️ **[Roadmap](roadmap.md)**  
+  Planned releases and future direction.
+
+- 🖥️ **[UI Walkthrough](ui-walkthrough.md)**  
+  Screenshots and explanation of the Dashboard + Status pages.
 
 ---
 
-## 📘 Documentation  
-Use the links below to explore the system:
+### 🏗️ Architecture
+- 🧱 **[Architecture Overview](architecture/overview.md)**  
+  High‑level system design.
 
-- [Setup Guide](setup.md)
-- [Architecture Overview](architecture.md)
-- [API Reference](api.md)
-- [Analytics Engine](analytics.md)
-- [Dashboard UI](dashboard.md)
-- [Configuration System](configuration.md)
-- [Troubleshooting](troubleshooting.md)
+- 🔌 **[Collector](architecture/collector.md)**  
+  How data is gathered from the inverter.
 
----
+- 🧮 **[Backend API](architecture/backend.md)**  
+  Endpoints, schemas, and data flow.
 
-## 🚀 Features  
-- Real‑time and historical solar metrics  
-- Panel‑level monitoring  
-- Daily summaries and long‑term trends  
-- Anomaly detection  
-- Automated backups and retention  
-- Systemd‑based reliability  
-- Clean dashboard UI  
-- FastAPI backend with structured endpoints  
+- 📊 **[Dashboard](architecture/dashboard.md)**  
+  UI components and rendering logic.
+
+- ⚙️ **[Systemd Services](architecture/systemd.md)**  
+  Reliability and service orchestration.
+
+- 🗄️ **[Database Schema](architecture/database.md)**  
+  Tables, fields, and data model.
 
 ---
 
-## 🛠️ Tech Stack  
-- Python (FastAPI, SQLAlchemy)  
-- SQLite  
-- Node / Vue  
-- Systemd  
-- GitHub Actions  
+### 🛠️ Operations
+- 📦 **[Deployment Guide](deployment.md)**  
+  How to install and run the system.
+
+- 🔐 **[Backup Reliability Release](releases/v0.4.0.md)**  
+  Details of the v0.4.0 backup system.
 
 ---
 
-## 🗂️ Project Structure  
+## 📚 Documentation Index
+
+### **Core Pages**
+- [System Overview](index.md)
+- [Roadmap](roadmap.md)
+- [Deployment Guide](deployment.md)
+- [UI Walkthrough](ui-walkthrough.md)
+
+### **Architecture**
+- [Architecture Overview](architecture/overview.md)
+- [Collector Subsystem](architecture/collector.md)
+- [Backend API](architecture/backend.md)
+- [Dashboard](architecture/dashboard.md)
+- [Systemd Services](architecture/systemd.md)
+- [Database Schema](architecture/database.md)
+
+### **Releases**
+- [v0.4.0 — Backup Reliability Release](releases/v0.4.0.md)
 
 ---
 
-## 📄 License  
-MIT License .
+
+
+
+
