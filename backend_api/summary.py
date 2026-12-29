@@ -27,6 +27,11 @@ _COUNTERS = (
     "grid_exported_lifetime_kwh",
 )
 
+# The production counter really does tick down slightly at night (about 0.01 kWh,
+# most likely inverter standby draw). Drops up to this size count as negative
+# energy; anything larger is treated as a meter reset.
+_MAX_DROP_KWH = 1.0
+
 
 def period_range(period: str, anchor: date) -> tuple[datetime, datetime]:
     """Local [start, end) for the period containing/ending at `anchor`.
@@ -49,16 +54,6 @@ def period_range(period: str, anchor: date) -> tuple[datetime, datetime]:
     if period == "year":
         return datetime(anchor.year, 1, 1), datetime(anchor.year + 1, 1, 1)
     raise ValueError(f"unknown period: {period!r}")
-
-
-def _baseline(conn: sqlite3.Connection, column: str, start_ts: int):
-    row = conn.execute(
-        f"SELECT {column} FROM readings "
-        f"WHERE timestamp < ? AND {column} IS NOT NULL "
-        "ORDER BY timestamp DESC LIMIT 1",
-        (start_ts,),
-    ).fetchone()
-    return row[0] if row else None
 
 
 def hourly_energy(conn: sqlite3.Connection, start: datetime, end: datetime) -> list[dict]:
@@ -87,9 +82,9 @@ def hourly_energy(conn: sqlite3.Connection, start: datetime, end: datetime) -> l
     ).fetchall()
     by_hour = {r[0]: r[1:] for r in rows}
 
-    # Counters are monotonic, so MAX within an hour is the value at the hour's
-    # end. Per counter, remember the last value seen to diff against.
-    last = [_baseline(conn, c, start_ts) for c in _COUNTERS]
+    # MAX within an hour stands for the value at the hour's end (counters only
+    # rise, apart from tiny night-time drops). Per counter, remember the last value seen to diff against.
+    last = [_counter_before(conn, c, start_ts) for c in _COUNTERS]
 
     out = []
     hour_ts = first_hour
@@ -103,7 +98,8 @@ def hourly_energy(conn: sqlite3.Connection, start: datetime, end: datetime) -> l
                 if hi is None:
                     continue
                 prev = last[i] if last[i] is not None else lo
-                deltas[i] = max(0.0, hi - prev)  # a counter reset must not go negative
+                change = hi - prev
+                deltas[i] = change if change >= -_MAX_DROP_KWH else 0.0  # reset
                 last[i] = hi
         prod, imp, exp = deltas
         if prod is None and imp is None and exp is None:
@@ -180,7 +176,7 @@ def _monthly_energy(conn: sqlite3.Connection, year: int) -> list[dict] | None:
                 lo = _first_counter(conn, column, edges[i], edges[i + 1])
             if hi is None:
                 out.append(0.0)
-            elif hi < lo:
+            elif hi < lo - _MAX_DROP_KWH:
                 return None
             else:
                 out.append(hi - lo)

@@ -91,6 +91,32 @@ def test_year_falls_back_to_hourly_after_counter_reset():
     assert summary.summary(conn, "year", date(2026, 5, 1))["totals"]["production_kwh"] == pytest.approx(13.0)
 
 
+def test_night_standby_drops_are_counted_and_all_views_agree():
+    # Rises by day, then loses 0.01 kWh each night, like the real meter.
+    rows, value = [], 1000.0
+    start = datetime(2026, 9, 1)
+    for h in range(24 * 60):
+        t = start + summary.timedelta(hours=h, minutes=30)
+        if 9 <= t.hour < 16:
+            value += 0.5
+        elif t.hour in (21, 23):
+            value -= 0.01
+        rows.append((t, value, 0.0, 0.0))
+        rows.append((t + summary.timedelta(minutes=20), value, 0.0, 0.0))
+    conn = make_db(rows)
+    expected = value - 1000.0
+
+    def total(period, d):
+        return summary.summary(conn, period, d)["totals"]["production_kwh"]
+
+    days = sum(total("day", (start + summary.timedelta(days=i)).date()) for i in range(60))
+    months = total("month", date(2026, 9, 1)) + total("month", date(2026, 10, 1))
+    csv_rows = summary.hourly_csv(conn, "year", date(2026, 9, 1)).splitlines()[1:]
+    csv_total = sum(float(x.split(",")[1] or 0) for x in csv_rows)
+    for got in (days, months, total("year", date(2026, 9, 1)), csv_total):
+        assert got == pytest.approx(expected, abs=0.01)
+
+
 def test_csv_header_and_rows():
     conn = make_db([(datetime(2026, 6, 1, 9, 30), 1.0, 0.0, 0.0), (datetime(2026, 6, 1, 10, 30), 2.0, 0.0, 0.0)])
     lines = summary.hourly_csv(conn, "day", date(2026, 6, 1)).splitlines()
