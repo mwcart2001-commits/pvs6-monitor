@@ -50,6 +50,16 @@ while IFS= read -r file; do
     fi
 done < <(ls -1t "$BACKUP_DIR"/pvs6-*.sqlite.gz 2>/dev/null || true)
 
+# Leftovers from failed backup runs: EMPTY (0-byte) .sqlite files more than a day old.
+# Non-empty uncompressed .sqlite files are left alone (they may be the only good copy).
+stale=$(find "$BACKUP_DIR" -maxdepth 1 -name 'pvs6-*.sqlite' -size 0 -mtime +1 2>/dev/null || true)
+if [ -n "$stale" ]; then
+    while IFS= read -r f; do
+        if [ "$DRY_RUN" -eq 1 ]; then log "Would delete stale partial: $(basename "$f")"
+        else rm -f -- "$f"; log "Deleted stale partial: $(basename "$f")"; fi
+    done <<< "$stale"
+fi
+
 log "Retention complete: ${removed} backup(s) $([ "$DRY_RUN" -eq 1 ] && echo 'would be ')removed (keep >= ${MIN_KEEP}, max age ${RETENTION_DAYS}d)"
 
 if [ -d "$LOG_DIR" ] && [ "$DRY_RUN" -eq 0 ]; then
