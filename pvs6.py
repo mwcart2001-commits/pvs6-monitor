@@ -454,6 +454,9 @@ class PVS6Client:
 def init_db(db_path: str) -> sqlite3.Connection:
     """Initialize the SQLite database and return a connection."""
     conn = sqlite3.connect(db_path)
+    # WAL lets the nightly backup (VACUUM INTO) read while the collector keeps writing.
+    # The mode is stored in the database file, so this is a no-op once set.
+    conn.execute("PRAGMA journal_mode=WAL")
 
     # System-level readings
     conn.execute("""
