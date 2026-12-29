@@ -24,7 +24,9 @@ if [ "$#" -eq 0 ]; then
     set -- "$newest"
 fi
 
-TMP_DIR=$(mktemp -d)
+# Decompress next to the backups, NOT in /tmp (a small RAM disk on Raspberry Pi OS).
+TMP_DIR=$(mktemp -d -p "$BACKUP_DIR" .verify-XXXXXX)
+export SQLITE_TMPDIR="$TMP_DIR"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 status=0

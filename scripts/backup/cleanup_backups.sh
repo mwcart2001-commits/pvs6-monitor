@@ -50,6 +50,11 @@ while IFS= read -r file; do
     fi
 done < <(ls -1t "$BACKUP_DIR"/pvs6-*.sqlite.gz 2>/dev/null || true)
 
+# Backups that failed verification are kept as *.failed; drop them after the retention period.
+if [ "$DRY_RUN" -eq 0 ]; then
+    find "$BACKUP_DIR" -maxdepth 1 -name "pvs6-*.failed" -mtime +"$RETENTION_DAYS" -delete 2>/dev/null || true
+fi
+
 # Leftovers from failed backup runs: EMPTY (0-byte) .sqlite files more than a day old.
 # Non-empty uncompressed .sqlite files are left alone (they may be the only good copy).
 stale=$(find "$BACKUP_DIR" -maxdepth 1 -name 'pvs6-*.sqlite' -size 0 -mtime +1 2>/dev/null || true)

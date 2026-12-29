@@ -72,8 +72,14 @@ log "Compressed to: ${COMPRESSED_FILE}"
 log "Checksum written: ${COMPRESSED_FILE}.sha256"
 
 log "Verifying backup..."
-BACKUP_DIR="$BACKUP_DIR" LOG_FILE="$LOG_FILE" "$SCRIPT_DIR/verify_backup.sh" "$COMPRESSED_FILE" \
-    || fail "verification failed for $COMPRESSED_FILE"
+if ! BACKUP_DIR="$BACKUP_DIR" LOG_FILE="$LOG_FILE" "$SCRIPT_DIR/verify_backup.sh" "$COMPRESSED_FILE"; then
+    # Keep the file for inspection instead of deleting a possibly-good backup.
+    mv -f "$COMPRESSED_FILE" "${COMPRESSED_FILE}.failed" 2>/dev/null || true
+    mv -f "${COMPRESSED_FILE}.sha256" "${COMPRESSED_FILE}.sha256.failed" 2>/dev/null || true
+    log "ERROR: verification failed; kept as ${COMPRESSED_FILE}.failed"
+    logger -t pvs6-backup "FAILED: verification of $(basename "$COMPRESSED_FILE")" 2>/dev/null || true
+    exit 1
+fi
 
 log "Applying retention policy..."
 BACKUP_DIR="$BACKUP_DIR" LOG_DIR="$LOG_DIR" LOG_FILE="$LOG_FILE" "$SCRIPT_DIR/cleanup_backups.sh" \
