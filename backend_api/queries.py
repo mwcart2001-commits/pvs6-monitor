@@ -1,8 +1,14 @@
 import sqlite3
-from .models import SystemSnapshot
 from datetime import datetime, timedelta
 
+from .models import SystemSnapshot
+
 DB_PATH = "/home/pi/pvs6-monitor/pvs6_data.db"
+
+def get_db_connection():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 def get_latest_system():
     conn = sqlite3.connect(DB_PATH)
@@ -61,7 +67,6 @@ def _get_latest_panel_count():
     return row[0] if row and row[0] is not None else 0
 
 DB_PATH = "/home/pi/pvs6-monitor/pvs6_data.db"
-
 
 def get_latest_panels():
     conn = sqlite3.connect(DB_PATH)

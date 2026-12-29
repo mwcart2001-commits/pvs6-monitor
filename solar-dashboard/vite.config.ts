@@ -5,6 +5,7 @@ import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 
 export default defineConfig({
+  base: '/',   // ⭐ REQUIRED FOR PRODUCTION ⭐
   plugins: [
     vue(),
     vueDevTools(),
@@ -15,12 +16,15 @@ export default defineConfig({
     },
   },
   server: {
+    host: true,          // ⭐ THIS exposes Vite to your LAN ⭐
+    port: 5173,          // optional but recommended
+    allowedHosts: ['pvs6-pi.taildcc9dd.ts.net'],
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'https://pvs6-pi.taildcc9dd.ts.net:8444',
         changeOrigin: true,
+        secure: false
       }
     }
   }
 })
-

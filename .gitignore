@@ -9,7 +9,10 @@ __pycache__/
 *.db
 
 # Backups
+*.sqlite
+*.sqlite.gz
 backups/
+logs/
 
 # Node/Vite
 node_modules/
