@@ -2,6 +2,7 @@
 import { ref, onMounted } from "vue";
 import DailyChart from "../components/DailyChart.vue";
 import DailyHourlyChart from "../components/DailyHourlyChart.vue";
+import EnergySummaryChart from "../components/EnergySummaryChart.vue";
 
 const view = ref("hourly");
 //const view = ref("power");
@@ -54,12 +55,25 @@ onMounted(async () => {
       >
         Hourly Energy (kWh)
       </button>
+
+      <button
+        @click="view = 'summary'"
+        :class="[
+          'px-4 py-2 rounded font-medium',
+          view === 'summary'
+            ? 'bg-blue-600 text-white'
+            : 'bg-gray-200 text-gray-700'
+        ]"
+      >
+        Energy Summary
+      </button>
     </div>
 
     <!-- Chart Display -->
     <div>
       <DailyHourlyChart v-if="view === 'hourly'" />
       <DailyChart v-if="view === 'power'" />
+      <EnergySummaryChart v-if="view === 'summary'" />
     </div>
   </div>
 </template>

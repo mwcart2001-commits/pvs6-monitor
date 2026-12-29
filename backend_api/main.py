@@ -1,5 +1,10 @@
+import sqlite3
+from datetime import date as date_type
+from typing import Literal, Optional
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 
 from .models import SystemSnapshot, PanelSnapshot
 from .queries import (
@@ -9,6 +14,7 @@ from .queries import (
     get_hourly_history,
 )
 from .health import router as health_router
+from . import queries, summary as energy_summary
 
 
 app = FastAPI(title="PVS6 Solar API")
@@ -95,6 +101,36 @@ def api_history_day(date: str):
 @app.get("/api/history/day/hourly")
 def api_history_day_hourly(date: str):
     return get_hourly_history(date)
+
+
+Period = Literal["day", "week", "month", "year"]
+
+
+@app.get("/api/summary")
+def api_summary(period: Period = "day", date: Optional[date_type] = None):
+    """Generation / grid / home-use energy (kWh) bucketed for charting."""
+    conn = sqlite3.connect(queries.DB_PATH)
+    try:
+        return energy_summary.summary(conn, period, date or date_type.today())
+    finally:
+        conn.close()
+
+
+@app.get("/api/summary/export")
+def api_summary_export(period: Period = "week", date: Optional[date_type] = None):
+    """Hourly CSV for the period; each row is stamped with the end of its hour."""
+    anchor = date or date_type.today()
+    conn = sqlite3.connect(queries.DB_PATH)
+    try:
+        body = energy_summary.hourly_csv(conn, period, anchor)
+    finally:
+        conn.close()
+    return Response(
+        body,
+        media_type="text/csv",
+        headers={"Content-Disposition":
+                 f'attachment; filename="pvs6_{period}_{anchor.isoformat()}.csv"'},
+    )
 
 
 @app.get("/mode")

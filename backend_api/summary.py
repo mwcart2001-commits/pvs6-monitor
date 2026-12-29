@@ -1,0 +1,182 @@
+"""Energy summaries (day / week / month / year) and hourly CSV export.
+
+Energy is derived from the meters' *lifetime kWh counters* (monotonic), not by
+integrating kW samples, so it stays accurate whatever the polling interval.
+
+Sign convention (matches the collector in pvs6.py):
+    grid_kwh  > 0  -> net import from the grid
+    grid_kwh  < 0  -> net export to the grid
+    consumption_kwh = production_kwh + grid_kwh
+
+All times are the server's local time. Each hourly row is stamped with the
+*end* of its hour (the hour 13:00-14:00 is stamped 14:00).
+"""
+
+import csv
+import io
+import sqlite3
+from calendar import monthrange
+from datetime import date, datetime, timedelta
+
+PERIODS = ("day", "week", "month", "year")
+
+# (column, output key) pairs; grid is derived from import - export.
+_COUNTERS = (
+    "production_lifetime_kwh",
+    "grid_imported_lifetime_kwh",
+    "grid_exported_lifetime_kwh",
+)
+
+
+def period_range(period: str, anchor: date) -> tuple[datetime, datetime]:
+    """Local [start, end) for the period containing/ending at `anchor`.
+
+    day   -> the calendar day
+    week  -> the 7 days ending on `anchor` (rolling)
+    month -> the calendar month
+    year  -> the calendar year
+    """
+    if period == "day":
+        start = datetime(anchor.year, anchor.month, anchor.day)
+        return start, start + timedelta(days=1)
+    if period == "week":
+        end = datetime(anchor.year, anchor.month, anchor.day) + timedelta(days=1)
+        return end - timedelta(days=7), end
+    if period == "month":
+        start = datetime(anchor.year, anchor.month, 1)
+        days = monthrange(anchor.year, anchor.month)[1]
+        return start, start + timedelta(days=days)
+    if period == "year":
+        return datetime(anchor.year, 1, 1), datetime(anchor.year + 1, 1, 1)
+    raise ValueError(f"unknown period: {period!r}")
+
+
+def _baseline(conn: sqlite3.Connection, column: str, start_ts: int):
+    row = conn.execute(
+        f"SELECT {column} FROM readings "
+        f"WHERE timestamp < ? AND {column} IS NOT NULL "
+        "ORDER BY timestamp DESC LIMIT 1",
+        (start_ts,),
+    ).fetchone()
+    return row[0] if row else None
+
+
+def hourly_energy(conn: sqlite3.Connection, start: datetime, end: datetime) -> list[dict]:
+    """One row per hour in [start, end), stamped with the end of the hour.
+
+    Hours with no readings have None for all energy fields. Energy that
+    accrued during a data gap is credited to the first hour that has a
+    reading after the gap, so totals stay correct.
+    """
+    start_ts = int(start.timestamp())
+    end_ts = int(end.timestamp())
+    first_hour = start_ts // 3600 * 3600
+
+    rows = conn.execute(
+        """
+        SELECT timestamp / 3600 * 3600 AS hour_ts,
+               MIN(production_lifetime_kwh), MAX(production_lifetime_kwh),
+               MIN(grid_imported_lifetime_kwh), MAX(grid_imported_lifetime_kwh),
+               MIN(grid_exported_lifetime_kwh), MAX(grid_exported_lifetime_kwh)
+        FROM readings
+        WHERE timestamp >= ? AND timestamp < ?
+        GROUP BY hour_ts
+        ORDER BY hour_ts
+        """,
+        (start_ts, end_ts),
+    ).fetchall()
+    by_hour = {r[0]: r[1:] for r in rows}
+
+    # Counters are monotonic, so MAX within an hour is the value at the hour's
+    # end. Per counter, remember the last value seen to diff against.
+    last = [_baseline(conn, c, start_ts) for c in _COUNTERS]
+
+    out = []
+    hour_ts = first_hour
+    while hour_ts < end_ts:
+        hour_end = datetime.fromtimestamp(hour_ts + 3600)
+        row = by_hour.get(hour_ts)
+        deltas = [None, None, None]
+        if row:
+            for i in range(3):
+                lo, hi = row[2 * i], row[2 * i + 1]
+                if hi is None:
+                    continue
+                prev = last[i] if last[i] is not None else lo
+                deltas[i] = max(0.0, hi - prev)  # a counter reset must not go negative
+                last[i] = hi
+        prod, imp, exp = deltas
+        if prod is None and imp is None and exp is None:
+            out.append({"end": hour_end, "production_kwh": None,
+                        "grid_kwh": None, "consumption_kwh": None})
+        else:
+            prod, imp, exp = prod or 0.0, imp or 0.0, exp or 0.0
+            grid = imp - exp
+            out.append({"end": hour_end, "production_kwh": prod,
+                        "grid_kwh": grid, "consumption_kwh": prod + grid})
+        hour_ts += 3600
+    return out
+
+
+def _round(v):
+    return None if v is None else round(v, 3)
+
+
+def _group(rows: list[dict], key_fn) -> list[dict]:
+    """Sum hourly rows into buckets, preserving order."""
+    buckets: dict[str, dict] = {}
+    for r in rows:
+        key, end = key_fn(r["end"])
+        b = buckets.setdefault(key, {"label": key, "end": end, "production_kwh": 0.0,
+                                     "grid_kwh": 0.0, "consumption_kwh": 0.0})
+        b["end"] = end
+        for f in ("production_kwh", "grid_kwh", "consumption_kwh"):
+            b[f] += r[f] or 0.0
+    return list(buckets.values())
+
+
+def summary(conn: sqlite3.Connection, period: str, anchor: date) -> dict:
+    start, end = period_range(period, anchor)
+    hourly = hourly_energy(conn, start, end)
+
+    if period == "day":
+        resolution = "hour"
+        buckets = [{"label": r["end"].strftime("%H:%M"), "end": r["end"],
+                    **{k: r[k] or 0.0 for k in ("production_kwh", "grid_kwh", "consumption_kwh")}}
+                   for r in hourly]
+    elif period in ("week", "month"):
+        resolution = "day"
+        # An hour ending exactly at midnight belongs to the day that just ended.
+        buckets = _group(hourly, lambda e: (
+            (e - timedelta(seconds=1)).strftime("%Y-%m-%d"),
+            (e - timedelta(seconds=1)).replace(hour=23, minute=59, second=59)))
+    else:
+        resolution = "month"
+        buckets = _group(hourly, lambda e: (
+            (e - timedelta(seconds=1)).strftime("%Y-%m"), e))
+
+    totals = {k: _round(sum(r[k] or 0.0 for r in hourly))
+              for k in ("production_kwh", "grid_kwh", "consumption_kwh")}
+    return {
+        "period": period,
+        "resolution": resolution,
+        "start": start.isoformat(timespec="minutes"),
+        "end": end.isoformat(timespec="minutes"),
+        "buckets": [{"label": b["label"],
+                     "production_kwh": _round(b["production_kwh"]),
+                     "grid_kwh": _round(b["grid_kwh"]),
+                     "consumption_kwh": _round(b["consumption_kwh"])} for b in buckets],
+        "totals": totals,
+    }
+
+
+def hourly_csv(conn: sqlite3.Connection, period: str, anchor: date) -> str:
+    start, end = period_range(period, anchor)
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["timestamp_end_of_hour", "generation_kwh", "grid_kwh", "home_use_kwh"])
+    for r in hourly_energy(conn, start, end):
+        w.writerow([r["end"].strftime("%Y-%m-%d %H:%M"),
+                    *("" if r[k] is None else f"{r[k]:.3f}"
+                      for k in ("production_kwh", "grid_kwh", "consumption_kwh"))])
+    return buf.getvalue()
