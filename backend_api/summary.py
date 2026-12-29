@@ -135,9 +135,68 @@ def _group(rows: list[dict], key_fn) -> list[dict]:
     return list(buckets.values())
 
 
+def _counter_before(conn: sqlite3.Connection, column: str, ts: int):
+    """Counter value as of `ts`: the MAX within the last hour that has readings.
+
+    Using the hour's MAX (as hourly_energy does) ignores a stray low sample.
+    """
+    row = conn.execute(
+        f"SELECT timestamp FROM readings WHERE timestamp < ? AND {column} IS NOT NULL "
+        "ORDER BY timestamp DESC LIMIT 1", (ts,)).fetchone()
+    if row is None:
+        return None
+    return conn.execute(
+        f"SELECT MAX({column}) FROM readings WHERE timestamp >= ? AND timestamp < ?",
+        (row[0] // 3600 * 3600, ts)).fetchone()[0]
+
+
+def _first_counter(conn: sqlite3.Connection, column: str, start_ts: int, end_ts: int):
+    """Lowest value in the first hour with readings (used when there is no baseline)."""
+    row = conn.execute(
+        f"SELECT timestamp FROM readings WHERE timestamp >= ? AND timestamp < ? "
+        f"AND {column} IS NOT NULL ORDER BY timestamp LIMIT 1", (start_ts, end_ts)).fetchone()
+    if row is None:
+        return None
+    return conn.execute(
+        f"SELECT MIN({column}) FROM readings WHERE timestamp >= ? AND timestamp < ?",
+        (row[0], row[0] // 3600 * 3600 + 3600)).fetchone()[0]
+
+
+def _monthly_energy(conn: sqlite3.Connection, year: int) -> list[dict] | None:
+    """Monthly rows for a year, reading only the counters at month boundaries.
+
+    Much cheaper than scanning a year of readings. Returns None if a counter
+    went backwards (meter reset), so the caller can use the hourly method.
+    """
+    starts = [datetime(year, m, 1) for m in range(1, 13)] + [datetime(year + 1, 1, 1)]
+    edges = [int(d.timestamp()) for d in starts]
+    deltas = []
+    for column in _COUNTERS:
+        values = [_counter_before(conn, column, ts) for ts in edges]
+        out = []
+        for i in range(12):
+            lo, hi = values[i], values[i + 1]
+            if hi is not None and lo is None:
+                lo = _first_counter(conn, column, edges[i], edges[i + 1])
+            if hi is None:
+                out.append(0.0)
+            elif hi < lo:
+                return None
+            else:
+                out.append(hi - lo)
+        deltas.append(out)
+    rows = []
+    for i, (prod, imp, exp) in enumerate(zip(*deltas)):
+        grid = imp - exp
+        rows.append({"label": starts[i].strftime("%Y-%m"), "end": starts[i + 1],
+                     "production_kwh": prod, "grid_kwh": grid, "consumption_kwh": prod + grid})
+    return rows
+
+
 def summary(conn: sqlite3.Connection, period: str, anchor: date) -> dict:
     start, end = period_range(period, anchor)
-    hourly = hourly_energy(conn, start, end)
+    monthly = _monthly_energy(conn, anchor.year) if period == "year" else None
+    hourly = monthly if monthly is not None else hourly_energy(conn, start, end)
 
     if period == "day":
         resolution = "hour"
@@ -150,6 +209,9 @@ def summary(conn: sqlite3.Connection, period: str, anchor: date) -> dict:
         buckets = _group(hourly, lambda e: (
             (e - timedelta(seconds=1)).strftime("%Y-%m-%d"),
             (e - timedelta(seconds=1)).replace(hour=23, minute=59, second=59)))
+    elif monthly is not None:
+        resolution = "month"
+        buckets = monthly
     else:
         resolution = "month"
         buckets = _group(hourly, lambda e: (

@@ -64,6 +64,33 @@ def test_period_shapes():
     assert y["totals"]["production_kwh"] == pytest.approx(10.0)
 
 
+def test_year_shortcut_matches_hourly_totals():
+    rows = [(datetime(2026, 1 + i // 28, 1 + i % 28, 9, 30), 100 + i * 2.0, i * 1.5, i * 0.5)
+            for i in range(70, 330)]
+    rows.append((datetime(2026, 6, 30, 23, 50), 0.0, 0.0, 0.0))  # stray low sample
+    rows.append((datetime(2026, 6, 30, 23, 40), 100 + 167 * 2.0, 167 * 1.5, 167 * 0.5))
+    conn = make_db(rows)
+    fast = summary._monthly_energy(conn, 2026)
+    slow = summary._group(
+        summary.hourly_energy(conn, datetime(2026, 1, 1), datetime(2027, 1, 1)),
+        lambda e: ((e - summary.timedelta(seconds=1)).strftime("%Y-%m"), e))
+    assert [b["label"] for b in fast] == [b["label"] for b in slow]
+    for f, s in zip(fast, slow):
+        for k in ("production_kwh", "grid_kwh", "consumption_kwh"):
+            assert f[k] == pytest.approx(s[k])
+
+
+def test_year_falls_back_to_hourly_after_counter_reset():
+    conn = make_db([
+        (datetime(2026, 3, 1, 9, 30), 100.0, 0.0, 0.0),
+        (datetime(2026, 3, 2, 9, 30), 110.0, 0.0, 0.0),
+        (datetime(2026, 4, 2, 9, 30), 1.0, 0.0, 0.0),
+        (datetime(2026, 4, 3, 9, 30), 4.0, 0.0, 0.0),
+    ])
+    assert summary._monthly_energy(conn, 2026) is None
+    assert summary.summary(conn, "year", date(2026, 5, 1))["totals"]["production_kwh"] == pytest.approx(13.0)
+
+
 def test_csv_header_and_rows():
     conn = make_db([(datetime(2026, 6, 1, 9, 30), 1.0, 0.0, 0.0), (datetime(2026, 6, 1, 10, 30), 2.0, 0.0, 0.0)])
     lines = summary.hourly_csv(conn, "day", date(2026, 6, 1)).splitlines()
