@@ -3,6 +3,7 @@ from datetime import date as date_type
 from datetime import datetime, timedelta
 from typing import Literal
 
+import site_config
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -19,31 +20,11 @@ from .queries import (
     get_latest_system,
 )
 
+# Inverter serial -> position label, from config.toml
+PANEL_LABELS = site_config.load().panels
+
 app = FastAPI(title="PVS6 Solar API")
 app.include_router(health_router)
-
-
-# ---------------------------------------------------------
-# PANEL DECODER (Recovered from your original installation)
-# ---------------------------------------------------------
-PANEL_DECODER = {
-    "E00121852000075": "R1C1",
-    "E00121852023052": "R1C2",
-    "E00121852025410": "R1C3",
-    "E00121852033052": "R1C4",
-    "E00121852033089": "R1C5",
-    "E00121852033095": "R1C6",
-    "E00121852033142": "R1C7",
-    "E00121925111981": "R1C8",
-
-    "E00121852033832": "R2C1",
-    "E00121852033929": "R2C2",
-    "E00121852033934": "R2C3",
-    "E00121852034031": "R2C4",
-    "E00121852051287": "R2C5",
-    "E00121852051329": "R2C6",
-    "E00121925115844": "R2C7"
-}
 
 
 # ---------------------------------------------------------
@@ -138,7 +119,7 @@ def api_summary_export(period: Period = "week", date: date_type | None = None):
 @app.get("/mode")
 def get_mode():
     try:
-        with open("/home/pi/pvs6-monitor/mode", "r") as f:
+        with open(site_config.ROOT / "mode", "r") as f:
             return {"mode": f.read().strip()}
     except (FileNotFoundError, OSError):
         return {"mode": "unknown"}
@@ -193,7 +174,7 @@ def api_panels():
     panels = []
     for r in rows:
         serial = r["inverter_serial"]
-        physical_label = PANEL_DECODER.get(serial, "UNKNOWN")
+        physical_label = PANEL_LABELS.get(serial, "UNKNOWN")
 
         panel = PanelSnapshot(
             inverter_serial=serial,

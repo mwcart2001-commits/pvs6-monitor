@@ -1,9 +1,13 @@
 import sqlite3
 from datetime import datetime, timedelta
 
+import site_config
+
 from .models import SystemSnapshot
 
-DB_PATH = "/home/pi/pvs6-monitor/pvs6_data.db"
+_config = site_config.load()
+DB_PATH = _config.db
+SAMPLE_HOURS = _config.interval / 3600  # time each reading stands for
 
 def get_db_connection():
     conn = sqlite3.connect(DB_PATH)
@@ -66,8 +70,6 @@ def _get_latest_panel_count():
     conn.close()
     return row[0] if row and row[0] is not None else 0
 
-DB_PATH = "/home/pi/pvs6-monitor/pvs6_data.db"
-
 def get_latest_panels():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -128,7 +130,7 @@ def get_day_history(date_str: str):
         grid.append(grd)
 
     # --- Energy calculations ---
-    interval_hours = 20 / 3600  # 20-second collector interval
+    interval_hours = SAMPLE_HOURS
 
     total_production_kwh = sum(p * interval_hours for p in production)
     total_consumption_kwh = sum(c * interval_hours for c in consumption)
@@ -173,7 +175,7 @@ def get_hourly_history(date_str: str):
     hourly_cons = [0] * 24
     hourly_net  = [0] * 24
 
-    interval_hours = 20 / 3600  # 20-second samples
+    interval_hours = SAMPLE_HOURS
 
     for ts, prod, cons, grid in rows:
         hour = datetime.fromtimestamp(ts).hour

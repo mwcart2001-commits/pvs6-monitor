@@ -31,7 +31,7 @@ let chart = null;
 const selectedDate = ref(new Date().toISOString().slice(0, 10));
 
 async function fetchDay(date) {
-  const url = `http://192.168.1.225:8000/api/history/day?date=${date}`;
+  const url = `/api/history/day?date=${date}`;
   const res = await fetch(url);
   return await res.json();
 }

@@ -1,0 +1,12 @@
+[Unit]
+Description=PVS6 backup upload to OneDrive
+Wants=network-online.target
+After=network-online.target pvs6-backup.service
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=BACKUP_DIR=@DIR@/backups
+Environment=REMOTE=onedrive:pvs6-monitor-backups
+Environment=LOG_FILE=@DIR@/logs/onedrive.log
+ExecStart=@DIR@/scripts/backup/alert_on_failure.sh "PVS6 OneDrive sync" @DIR@/scripts/backup/sync_onedrive.sh

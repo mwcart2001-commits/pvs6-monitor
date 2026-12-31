@@ -1,0 +1,15 @@
+# Settings for one house. install.sh creates config.toml for you.
+# By hand: copy this file to config.toml and edit the copy.
+# After a change: sudo systemctl restart pvs6-collector pvs6-api
+
+[pvs6]
+host = "192.168.1.50"        # PVS6 IP address (172.27.153.1 on its LAN1 port)
+serial = "YOUR_PVS6_SERIAL"  # the login uses the last 5 characters
+interval = 20                # seconds between readings; daily charts assume it never changed
+
+# Inverter serial = position on the roof. R1C2 is row 1, column 2.
+# "python pvs6.py panels" lists your inverter serials.
+[panels]
+"E00000000000001" = "R1C1"
+"E00000000000002" = "R1C2"
+"E00000000000003" = "R2C1"

@@ -1,2 +1,11 @@
 # pvs6-monitor
-Repo for my solar app in RPi
+
+Local monitoring for a SunPower PVS6 on a Raspberry Pi: live power, energy history and per-panel output, with no cloud service.
+
+```bash
+git clone https://github.com/mwcart2001-commits/pvs6-monitor.git
+cd pvs6-monitor
+bash install.sh
+```
+
+See [setup](docs/setup.md) and [configuration](docs/configuration.md).

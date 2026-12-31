@@ -1,75 +1,60 @@
-# ⚙️ Setup Guide
+# Setup
 
-This guide walks you through installing and running the Solar Monitoring Platform on a Raspberry Pi or Linux server.
+Needs a Raspberry Pi with the current Raspberry Pi OS (64-bit) and network access to the PVS6.
 
----
+1. Find the PVS6 IP address in your router's device list. Firmware older than build 61840 answers only on its LAN1 port, at `172.27.153.1`.
+2. Install:
 
-## 1. Install Dependencies
+    ```bash
+    git clone https://github.com/mwcart2001-commits/pvs6-monitor.git
+    cd pvs6-monitor
+    bash install.sh
+    ```
 
-### System packages
-sudo apt update
-sudo apt install python3 python3-pip sqlite3 git
+3. Open the address the installer prints.
+4. Put your panels in their real positions: see [configuration](configuration.md).
 
-Code
+## What the installer sets up
 
-### Python dependencies
-pip install -r requirements.txt
+| Unit | Purpose |
+| --- | --- |
+| `pvs6-collector.service` | Reads the PVS6 into `pvs6_data.db` |
+| `pvs6-api.service` | API on `127.0.0.1:8000` |
+| `pvs6-backup.timer` | Database backup at 02:30 into `backups/` |
+| `pvs6-onedrive.timer` | Optional: upload to OneDrive at 04:30 |
+| `caddy.service` | Web page on port 80, from `/var/www/pvs6` |
 
-Code
+The templates are in `deploy/`. A system file that gets replaced is kept as `<file>.bak-<timestamp>`.
 
----
+## Optional steps
 
-## 2. Clone the Repository
-git clone https://github.com/<your-username>/<repo>.git
-cd <repo>
+The installer offers both. To add one later, run `bash install.sh` again.
 
-Code
+**Failure emails.** You get an email if the backup or the OneDrive upload fails. Gmail needs an [app password](https://myaccount.google.com/apppasswords). Settings are kept only if the test email goes out, in `~/.config/pvs6/alert.env`. Nothing can be sent if the Pi is off or offline.
 
----
+**OneDrive.** Uploads each backup to the folder `pvs6-monitor-backups`, then deletes copies older than 14 days, always keeping the newest 7. You sign in once through `rclone`, and the installer explains how. To see what would be deleted: `scripts/backup/sync_onedrive.sh --dry-run`.
 
-## 3. Configure the System
-Edit the main configuration file:
+Try them now:
 
-/config/system.yaml
+```bash
+sudo systemctl start pvs6-backup pvs6-onedrive
+journalctl -u pvs6-backup -u pvs6-onedrive -n 40
+```
 
-Code
+To turn OneDrive off: `sudo systemctl disable --now pvs6-onedrive.timer && sudo rm /etc/systemd/system/pvs6-onedrive.*`
 
-Set:
+## Updating
 
-- Panel list  
-- Polling intervals  
-- Backup paths  
-- API settings  
+```bash
+git pull
+bash install.sh
+```
 
----
+`config.toml` and the database are left alone.
 
-## 4. Start Systemd Services
-sudo cp systemd/*.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable collector.service backend.service
-sudo systemctl start collector.service backend.service
+## Logs
 
-Code
-
----
-
-## 5. Access the Dashboard
-Open:
-
-http://<device-ip>:8000
-
-Code
-
----
-
-## 6. Verify Data Flow
-- Collector logs  
-- Backend `/health` endpoint  
-- Dashboard overview card  
-
----
-
-## Next Steps  
-- Configure backups  
-- Enable alerts  
-- Explore analytics  
+```bash
+journalctl -u pvs6-collector -f
+journalctl -u pvs6-api -f
+```

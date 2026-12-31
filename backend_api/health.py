@@ -1,13 +1,14 @@
-import os
 import sqlite3
 from datetime import datetime
 
+import site_config
 from fastapi import APIRouter
 
 router = APIRouter()
 
-# Path to your SQLite DB (same as collector)
-DB_PATH = os.path.join(os.path.dirname(__file__), "..", "pvs6_data.db")
+_config = site_config.load()
+DB_PATH = _config.db  # same file as the collector
+MAX_AGE_SECONDS = _config.interval * 2
 
 @router.get("/api/health")
 def health_check():
@@ -34,8 +35,8 @@ def health_check():
             age = datetime.now() - datetime.fromtimestamp(ts)
             status["age_seconds"] = age.total_seconds()
 
-            # Collector freshness check (20s interval → allow up to 40s)
-            if age.total_seconds() < 40:
+            # Collector freshness check (allow one missed reading)
+            if age.total_seconds() < MAX_AGE_SECONDS:
                 status["collector"] = "ok"
             else:
                 status["collector"] = "stale"

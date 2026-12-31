@@ -4,105 +4,7 @@ The PVS6 Monitoring System is designed to run on a lightweight Linux device (typ
 
 ---
 
-## 🧰 Requirements
-
-### Hardware
-- Raspberry Pi (or any Linux host)
-- Stable network connection
-- Access to PVS6 inverter data interface
-
-### Software
-- Python 3.10+
-- Node.js + npm (for dashboard builds)
-- SQLite (preinstalled on most Linux distros)
-- systemd (default on Ubuntu/Raspbian)
-
----
-
-## 📁 Directory Structure
-
-Your repository should look like:
-
-```
-pvs6-monitor/
-├── backend/
-├── collector/
-├── dashboard/
-├── docs/
-├── systemd/
-└── scripts/
-```
-
----
-
-## 🚀 Deployment Steps
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/mwcart2001-commits/pvs6-monitor.git
-cd pvs6-monitor
-```
-
----
-
-## 2. Install Backend Dependencies
-
-```bash
-cd backend
-pip install -r requirements.txt
-```
-
----
-
-## 3. Build the Dashboard
-
-```bash
-cd dashboard
-npm install
-npm run build
-```
-
-This produces a static build in:
-
-```
-dashboard/dist/
-```
-
-Your backend or Caddy server will serve these files.
-
----
-
-## 4. Install systemd Services
-
-Copy service files into place:
-
-```bash
-sudo cp systemd/*.service /etc/systemd/system/
-sudo cp systemd/*.timer /etc/systemd/system/
-```
-
-Reload systemd:
-
-```bash
-sudo systemctl daemon-reload
-```
-
-Enable services:
-
-```bash
-sudo systemctl enable collector.service
-sudo systemctl enable backend.service
-sudo systemctl enable backup.timer
-```
-
-Start services:
-
-```bash
-sudo systemctl start collector.service
-sudo systemctl start backend.service
-sudo systemctl start backup.timer
-```
+Install and update steps are in [setup](setup.md).
 
 ---
 
@@ -111,15 +13,15 @@ sudo systemctl start backup.timer
 ### Check service status
 
 ```bash
-systemctl status collector
-systemctl status backend
+systemctl status pvs6-collector
+systemctl status pvs6-api
 ```
 
 ### View logs (live)
 
 ```bash
-journalctl -u collector -f
-journalctl -u backend -f
+journalctl -u pvs6-collector -f
+journalctl -u pvs6-api -f
 ```
 
 ### Test API
@@ -127,7 +29,7 @@ journalctl -u backend -f
 Open:
 
 ```
-http://<device-ip>:8000/docs
+http://<device-ip>/api/health
 ```
 
 ### Test Dashboard
@@ -142,24 +44,24 @@ http://<device-ip>/
 
 ## 🔐 Backup Pipeline
 
-Backups run nightly via `backup.timer`.
+Backups run nightly via `pvs6-backup.timer`.
 
 ### Trigger a manual backup
 
 ```bash
-sudo systemctl start backup.service
+sudo systemctl start pvs6-backup.service
 ```
 
 ### Check backup directory
 
 ```bash
-ls /var/backups/pvs6/
+ls ~/pvs6-monitor/backups/
 ```
 
 ### Validate checksum
 
 ```bash
-sha256sum <backup-file>.tar.gz
+sha256sum <backup-file>.sqlite.gz
 ```
 
 ---
@@ -176,7 +78,6 @@ sha256sum <backup-file>.tar.gz
 
 ## 📈 Future Enhancements
 
-- Automated install script  
 - Optional Docker deployment  
 - Remote monitoring endpoint  
 - Multi‑site support  

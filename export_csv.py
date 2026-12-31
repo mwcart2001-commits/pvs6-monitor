@@ -3,7 +3,9 @@ import csv
 import argparse
 from datetime import datetime
 
-DB_PATH = "/home/pi/pvs6-monitor/pvs6_data.db"
+import site_config
+
+DB_PATH = site_config.load().db
 
 def export_to_csv(start_date, end_date, output_file, table):
     # Convert YYYY-MM-DD → Unix timestamps

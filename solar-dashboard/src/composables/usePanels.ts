@@ -15,9 +15,9 @@ export function usePanels() {
 
       const data = await res.json()
 
-      // Sort by physical layout (R1C1 → R2C7)
+      // Sort by physical layout; numeric so R1C10 comes after R1C2
       data.sort((a: any, b: any) =>
-        a.physical_label.localeCompare(b.physical_label)
+        a.physical_label.localeCompare(b.physical_label, undefined, { numeric: true })
       )
 
       panels.value = data
