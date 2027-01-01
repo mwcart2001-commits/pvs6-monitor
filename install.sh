@@ -6,9 +6,9 @@
 #
 # Installs packages, creates config.toml, builds the dashboard, and sets up the
 # collector, API, nightly backup and web server. Optionally emails you when a
-# backup fails and uploads backups to OneDrive. Safe to run again, for example
-# after `git pull`: config.toml and the database are never overwritten, and any
-# system file it replaces is first copied to <file>.bak-<timestamp>.
+# backup fails and uploads backups to OneDrive. Safe to run again: config.toml and
+# the database are never overwritten, and any system file it replaces is first
+# copied to <file>.bak-<timestamp>. For updates, use update.sh instead.
 
 set -euo pipefail
 
@@ -192,6 +192,8 @@ done
 step "Waiting for the first reading (up to 3 minutes)"
 for _ in $(seq 36); do
     if curl -fsS http://localhost/api/health 2>/dev/null | grep -q '"collector":"ok"'; then
+        # Lets update.sh see what has changed since this version
+        git -C "$DIR" rev-parse HEAD > "$DIR/.git/pvs6-applied" 2>/dev/null || true
         echo
         echo "Done. Open http://$(hostname).local/ or http://$(hostname -I | awk '{print $1}')/"
         echo "To put panels in their real positions, edit $DIR/config.toml"
