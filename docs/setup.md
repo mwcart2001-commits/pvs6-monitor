@@ -2,6 +2,8 @@
 
 Needs a Raspberry Pi with the current Raspberry Pi OS (64-bit) and network access to the PVS6.
 
+Starting from a blank memory card? Use the [step-by-step guide](setup-guide.md) instead.
+
 1. Find the PVS6 IP address in your router's device list. Firmware older than build 61840 answers only on its LAN1 port, at `172.27.153.1`.
 2. Install:
 

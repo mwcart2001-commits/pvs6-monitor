@@ -8,4 +8,4 @@ cd pvs6-monitor
 bash install.sh
 ```
 
-See [setup](docs/setup.md) and [configuration](docs/configuration.md).
+New to this? Follow the [step-by-step guide](docs/setup-guide.md). See also [setup](docs/setup.md) and [configuration](docs/configuration.md).
