@@ -12,7 +12,7 @@ The PVS6 Monitoring System UI is a single page. Live values are always shown at 
 
 - **Solar Generation** — current solar power output (kW)  
 - **Home Load** — current power consumption of the home (kW)  
-- **Net Power** — currently shows the same reading as Grid Import (kW)  
+- **Net Power** — solar minus home load (kW); green when producing more than the home uses, red when using more  
 - **Grid Import** — power currently being drawn from the grid (kW)  
 
 ---
