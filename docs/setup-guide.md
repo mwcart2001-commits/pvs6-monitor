@@ -147,7 +147,7 @@ If you don't know which serial number is where, ask the company that installed y
 
 - [ ] `curl http://localhost/api/health` shows `"collector":"ok"` after a minute
 - [ ] `http://pvs6-pi.local/` shows live power that matches your SunPower or SunStrong app
-- [ ] `http://pvs6-pi.local/current-system` shows all your panels
+- [ ] The **Panel Status** button on that page shows all your panels
 - [ ] `sudo systemctl start pvs6-backup` followed by `ls -lh ~/pvs6-monitor/backups` shows a new file
 - [ ] After `sudo reboot`, the page comes back without help
 
