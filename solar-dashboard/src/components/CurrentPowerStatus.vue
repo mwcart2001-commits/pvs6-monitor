@@ -53,7 +53,8 @@ async function loadCurrent() {
     production_kw: round(data.production_kw),
     consumption_kw: round(data.consumption_kw),
     grid_kw: round(data.grid_kw),
-    net_kw: round(data.grid_kw) // using grid_kw as net power
+    // solar minus home load: positive when producing more than the home uses
+    net_kw: data.consumption_kw === null ? null : round(data.production_kw - data.consumption_kw)
   }
 }
 
