@@ -657,6 +657,7 @@ def query_hourly(
         prod_kwh = _delta(prod_start, prod_end)
         imp_kwh = _delta(imp_start, imp_end)
         exp_kwh = _delta(exp_start, exp_end)
+        has_meter = imp_kwh is not None or exp_kwh is not None
         cons_kwh = (prod_kwh or 0.0) + (imp_kwh or 0.0) - (exp_kwh or 0.0)
 
         rows.append({
@@ -664,7 +665,7 @@ def query_hourly(
             "production_kwh": prod_kwh,
             "grid_import_kwh": imp_kwh,
             "grid_export_kwh": exp_kwh,
-            "consumption_kwh": cons_kwh if (prod_kwh is not None) else None,
+            "consumption_kwh": cons_kwh if (prod_kwh is not None and has_meter) else None,
             "avg_production_kw": avg_prod,
             "avg_grid_kw": avg_grid,
             "reading_count": count,
@@ -683,9 +684,13 @@ def cmd_status(client: PVS6Client) -> None:
     ts = datetime.fromtimestamp(r["timestamp"])
     print(f"  Time:           {ts.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"  Production:     {r['production_kw']:+.3f} kW")
-    print(f"  Grid:           {r['grid_kw']:+.3f} kW  "
-          f"({'importing' if r['grid_kw'] > 0 else 'exporting' if r['grid_kw'] < 0 else 'balanced'})")
-    print(f"  Consumption:    {r['consumption_kw']:+.3f} kW")
+    if (r["grid_imported_lifetime_kwh"] is None and r["grid_exported_lifetime_kwh"] is None
+            and not r["grid_kw"]):
+        print("  Grid and home consumption: not measured (no consumption meter found)")
+    else:
+        print(f"  Grid:           {r['grid_kw']:+.3f} kW  "
+              f"({'importing' if r['grid_kw'] > 0 else 'exporting' if r['grid_kw'] < 0 else 'balanced'})")
+        print(f"  Consumption:    {r['consumption_kw']:+.3f} kW")
     if r.get("production_lifetime_kwh") is not None:
         print(f"  Lifetime Solar: {r['production_lifetime_kwh']:.1f} kWh")
     if r.get("grid_imported_lifetime_kwh") is not None:

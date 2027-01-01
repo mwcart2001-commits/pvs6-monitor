@@ -54,6 +54,9 @@ async function fetchSummary() {
   }
 }
 
+// null = not measured (no consumption meter)
+const show = (v) => (v === null ? "Not measured" : `${v} kWh`)
+
 onMounted(fetchSummary)
 watch(activeTab, fetchSummary)
 </script>
@@ -87,12 +90,12 @@ watch(activeTab, fetchSummary)
     <div v-if="summary" class="grid grid-cols-2 md:grid-cols-4 gap-4">
       <div class="p-4 bg-white rounded-lg shadow">
         <div class="text-gray-500 text-sm">Energy Generated</div>
-        <div class="text-xl font-bold">{{ summary.energy_generated }} kWh</div>
+        <div class="text-xl font-bold">{{ show(summary.energy_generated) }}</div>
       </div>
 
       <div class="p-4 bg-white rounded-lg shadow">
         <div class="text-gray-500 text-sm">Energy Used</div>
-        <div class="text-xl font-bold">{{ summary.energy_used }} kWh</div>
+        <div class="text-xl font-bold">{{ show(summary.energy_used) }}</div>
       </div>
 
       <div class="p-4 bg-white rounded-lg shadow">
@@ -101,14 +104,15 @@ watch(activeTab, fetchSummary)
           class="text-xl font-bold"
           :class="summary.net_energy < 0 ? 'text-red-600' : 'text-green-600'"
         >
-          {{ summary.net_energy }} kWh
+          {{ show(summary.net_energy) }}
         </div>
       </div>
 
       <div class="p-4 bg-white rounded-lg shadow">
         <div class="text-gray-500 text-sm">Grid Import / Export</div>
         <div class="text-xl font-bold">
-          {{ summary.grid_import }} / {{ summary.grid_export }} kWh
+          <template v-if="summary.grid_import === null && summary.grid_export === null">Not measured</template>
+          <template v-else>{{ summary.grid_import }} / {{ summary.grid_export }} kWh</template>
         </div>
       </div>
     </div>

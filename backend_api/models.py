@@ -3,13 +3,14 @@ from pydantic import BaseModel
 
 
 class SystemSnapshot(BaseModel):
-    timestamp: int
+    timestamp: int | None  # None until the first reading
     production_kw: float
-    consumption_kw: float
-    grid_kw: float
-    lifetime_solar_kwh: float
-    lifetime_import_kwh: float
-    lifetime_export_kwh: float
+    # None when the home has no consumption meter
+    consumption_kw: float | None
+    grid_kw: float | None
+    lifetime_solar_kwh: float | None
+    lifetime_import_kwh: float | None
+    lifetime_export_kwh: float | None
     panel_count: int
 
 
