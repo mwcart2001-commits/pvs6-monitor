@@ -1,14 +1,29 @@
 import sqlite3
 from datetime import datetime, timedelta
 
+import site_config
+
 from .models import SystemSnapshot
 
-DB_PATH = "/home/pi/pvs6-monitor/pvs6_data.db"
+_config = site_config.load()
+DB_PATH = _config.db
+SAMPLE_HOURS = _config.interval / 3600  # time each reading stands for
 
 def get_db_connection():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def measured_power(consumption_kw, grid_kw, imported_kwh, exported_kwh):
+    """(consumption_kw, grid_kw), or (None, None) if the consumption meter was missing.
+
+    The collector stores 0 kW for a missing meter, but leaves its lifetime counters NULL.
+    """
+    if imported_kwh is None and exported_kwh is None and not grid_kw:
+        return None, None
+    return consumption_kw, grid_kw
+
 
 def get_latest_system():
     conn = sqlite3.connect(DB_PATH)
@@ -31,7 +46,7 @@ def get_latest_system():
 
     if row is None:
         return SystemSnapshot(
-            timestamp="N/A",
+            timestamp=None,
             production_kw=0,
             consumption_kw=0,
             grid_kw=0,
@@ -41,11 +56,12 @@ def get_latest_system():
             panel_count=0
         )
 
+    consumption_kw, grid_kw = measured_power(row[2], row[3], row[5], row[6])
     return SystemSnapshot(
-        timestamp=str(row[0]),
+        timestamp=row[0],
         production_kw=row[1],
-        consumption_kw=row[2],
-        grid_kw=row[3],
+        consumption_kw=consumption_kw,
+        grid_kw=grid_kw,
         lifetime_solar_kwh=row[4],
         lifetime_import_kwh=row[5],
         lifetime_export_kwh=row[6],
@@ -65,8 +81,6 @@ def _get_latest_panel_count():
 
     conn.close()
     return row[0] if row and row[0] is not None else 0
-
-DB_PATH = "/home/pi/pvs6-monitor/pvs6_data.db"
 
 def get_latest_panels():
     conn = sqlite3.connect(DB_PATH)
@@ -107,7 +121,8 @@ def get_day_history(date_str: str):
     cur = conn.cursor()
 
     cur.execute("""
-        SELECT timestamp, production_kw, consumption_kw, grid_kw
+        SELECT timestamp, production_kw, consumption_kw, grid_kw,
+               grid_imported_lifetime_kwh, grid_exported_lifetime_kwh
         FROM readings
         WHERE timestamp >= ? AND timestamp < ?
         ORDER BY timestamp ASC
@@ -121,21 +136,25 @@ def get_day_history(date_str: str):
     consumption = []
     grid = []
 
-    for ts, prod, cons, grd in rows:
+    for ts, prod, cons, grd, imp, exp in rows:
+        cons, grd = measured_power(cons, grd, imp, exp)
         timestamps.append(ts)
         production.append(prod)
         consumption.append(cons)
         grid.append(grd)
 
     # --- Energy calculations ---
-    interval_hours = 20 / 3600  # 20-second collector interval
+    interval_hours = SAMPLE_HOURS
 
     total_production_kwh = sum(p * interval_hours for p in production)
-    total_consumption_kwh = sum(c * interval_hours for c in consumption)
-    total_grid_kwh = sum(g * interval_hours for g in grid)
+    # Without a consumption meter there is nothing to total
+    metered = [(c, g) for c, g in zip(consumption, grid) if c is not None and g is not None]
+    no_meter = bool(rows) and not metered
+    total_consumption_kwh = sum(c * interval_hours for c, _ in metered)
+    total_grid_kwh = sum(g * interval_hours for _, g in metered)
 
     peak_production_kw = max(production) if production else 0
-    peak_consumption_kw = max(consumption) if consumption else 0
+    peak_consumption_kw = max((c for c, _ in metered), default=0)
 
     return {
         "timestamps": timestamps,
@@ -144,10 +163,10 @@ def get_day_history(date_str: str):
         "grid": grid,
         "summary": {
             "total_production_kwh": round(total_production_kwh, 3),
-            "total_consumption_kwh": round(total_consumption_kwh, 3),
-            "total_grid_kwh": round(total_grid_kwh, 3),
+            "total_consumption_kwh": None if no_meter else round(total_consumption_kwh, 3),
+            "total_grid_kwh": None if no_meter else round(total_grid_kwh, 3),
             "peak_production_kw": round(peak_production_kw, 3),
-            "peak_consumption_kw": round(peak_consumption_kw, 3),
+            "peak_consumption_kw": None if no_meter else round(peak_consumption_kw, 3),
         }
     }
 
@@ -159,7 +178,8 @@ def get_hourly_history(date_str: str):
     cur = conn.cursor()
 
     cur.execute("""
-        SELECT timestamp, production_kw, consumption_kw, grid_kw
+        SELECT timestamp, production_kw, consumption_kw, grid_kw,
+               grid_imported_lifetime_kwh, grid_exported_lifetime_kwh
         FROM readings
         WHERE timestamp >= ? AND timestamp < ?
         ORDER BY timestamp ASC
@@ -173,18 +193,23 @@ def get_hourly_history(date_str: str):
     hourly_cons = [0] * 24
     hourly_net  = [0] * 24
 
-    interval_hours = 20 / 3600  # 20-second samples
+    interval_hours = SAMPLE_HOURS
+    metered = not rows  # an empty day shows zeros
 
-    for ts, prod, cons, grid in rows:
+    for ts, prod, cons, grid, imp, exp in rows:
         hour = datetime.fromtimestamp(ts).hour
+        cons, grid = measured_power(cons, grid, imp, exp)
 
         hourly_prod[hour] += prod * interval_hours
+        if cons is None:
+            continue
+        metered = True
         hourly_cons[hour] += cons * interval_hours
         hourly_net[hour]  += (prod - cons) * interval_hours
 
     return {
         "hours": [f"{h:02d}" for h in range(24)],
         "production_kwh": [round(v, 3) for v in hourly_prod],
-        "consumption_kwh": [round(v, 3) for v in hourly_cons],
-        "net_kwh": [round(v, 3) for v in hourly_net]
+        "consumption_kwh": [round(v, 3) if metered else None for v in hourly_cons],
+        "net_kwh": [round(v, 3) if metered else None for v in hourly_net]
     }

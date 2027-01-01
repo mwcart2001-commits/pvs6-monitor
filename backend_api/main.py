@@ -3,6 +3,7 @@ from datetime import date as date_type
 from datetime import datetime, timedelta
 from typing import Literal
 
+import site_config
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -17,33 +18,14 @@ from .queries import (
     get_hourly_history,
     get_latest_panels,
     get_latest_system,
+    measured_power,
 )
+
+# Inverter serial -> position label, from config.toml
+PANEL_LABELS = site_config.load().panels
 
 app = FastAPI(title="PVS6 Solar API")
 app.include_router(health_router)
-
-
-# ---------------------------------------------------------
-# PANEL DECODER (Recovered from your original installation)
-# ---------------------------------------------------------
-PANEL_DECODER = {
-    "E00121852000075": "R1C1",
-    "E00121852023052": "R1C2",
-    "E00121852025410": "R1C3",
-    "E00121852033052": "R1C4",
-    "E00121852033089": "R1C5",
-    "E00121852033095": "R1C6",
-    "E00121852033142": "R1C7",
-    "E00121925111981": "R1C8",
-
-    "E00121852033832": "R2C1",
-    "E00121852033929": "R2C2",
-    "E00121852033934": "R2C3",
-    "E00121852034031": "R2C4",
-    "E00121852051287": "R2C5",
-    "E00121852051329": "R2C6",
-    "E00121925115844": "R2C7"
-}
 
 
 # ---------------------------------------------------------
@@ -138,7 +120,7 @@ def api_summary_export(period: Period = "week", date: date_type | None = None):
 @app.get("/mode")
 def get_mode():
     try:
-        with open("/home/pi/pvs6-monitor/mode", "r") as f:
+        with open(site_config.ROOT / "mode", "r") as f:
             return {"mode": f.read().strip()}
     except (FileNotFoundError, OSError):
         return {"mode": "unknown"}
@@ -154,7 +136,8 @@ def api_system_current():
     cur = conn.cursor()
 
     cur.execute("""
-        SELECT timestamp, production_kw, consumption_kw, grid_kw
+        SELECT timestamp, production_kw, consumption_kw, grid_kw,
+               grid_imported_lifetime_kwh, grid_exported_lifetime_kwh
         FROM readings
         ORDER BY timestamp DESC
         LIMIT 1
@@ -166,7 +149,8 @@ def api_system_current():
     if not row:
         return {"error": "no data"}
 
-    ts, solar, load, grid = row
+    ts, solar, load, grid, imp, exp = row
+    load, grid = measured_power(load, grid, imp, exp)
 
     # ⭐ NEW: get panel temperatures
     panels = get_latest_panels()
@@ -177,7 +161,7 @@ def api_system_current():
         "timestamp": ts,
         "solar_kw": solar,
         "load_kw": load,
-        "net_kw": solar - load,
+        "net_kw": None if load is None else solar - load,
         "grid_kw": grid,
         "temperature_c": avg_temp_c   # ⭐ NEW FIELD
     }
@@ -193,7 +177,7 @@ def api_panels():
     panels = []
     for r in rows:
         serial = r["inverter_serial"]
-        physical_label = PANEL_DECODER.get(serial, "UNKNOWN")
+        physical_label = PANEL_LABELS.get(serial, "UNKNOWN")
 
         panel = PanelSnapshot(
             inverter_serial=serial,
@@ -223,19 +207,27 @@ def api_panels():
     return panels
 
 def compute_summary(first, last):
-    prod = last["production_lifetime_kwh"] - first["production_lifetime_kwh"]
-    imp  = last["grid_imported_lifetime_kwh"] - first["grid_imported_lifetime_kwh"]
-    exp  = last["grid_exported_lifetime_kwh"] - first["grid_exported_lifetime_kwh"]
+    """Energy between two readings. Values that a missing meter would supply are None."""
+    def change(column):
+        if first[column] is None or last[column] is None:
+            return None
+        return last[column] - first[column]
 
-    cons = prod + imp - exp
-    net  = prod - cons
+    def rounded(value):
+        return None if value is None else round(value, 3)
+
+    prod = change("production_lifetime_kwh")
+    imp = change("grid_imported_lifetime_kwh")
+    exp = change("grid_exported_lifetime_kwh")
+    net = None if imp is None or exp is None else exp - imp
+    cons = None if prod is None or net is None else prod - net
 
     return {
-        "production_kwh": round(prod, 3),
-        "consumption_kwh": round(cons, 3),
-        "grid_import_kwh": round(imp, 3),
-        "grid_export_kwh": round(exp, 3),
-        "net_kwh": round(net, 3)
+        "production_kwh": rounded(prod),
+        "consumption_kwh": rounded(cons),
+        "grid_import_kwh": rounded(imp),
+        "grid_export_kwh": rounded(exp),
+        "net_kwh": rounded(net)
     }
 
 @app.get("/api/summary/daily")
@@ -278,22 +270,7 @@ def api_daily_summary(date: str):
         if not first or not last:
             return {"error": "No data for this date"}
 
-        # Extract cumulative values
-        prod = last["production_lifetime_kwh"] - first["production_lifetime_kwh"]
-        imp  = last["grid_imported_lifetime_kwh"] - first["grid_imported_lifetime_kwh"]
-        exp  = last["grid_exported_lifetime_kwh"] - first["grid_exported_lifetime_kwh"]
-
-        # Compute consumption and net
-        cons = prod + imp - exp
-        net  = prod - cons
-
-        return {
-            "production_kwh": round(prod, 3),
-            "consumption_kwh": round(cons, 3),
-            "grid_import_kwh": round(imp, 3),
-            "grid_export_kwh": round(exp, 3),
-            "net_kwh": round(net, 3)
-        }
+        return compute_summary(first, last)
 
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=str(e))

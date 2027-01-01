@@ -1,0 +1,13 @@
+:80 {
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8000
+    }
+    handle /mode {
+        reverse_proxy 127.0.0.1:8000
+    }
+    handle {
+        root * /var/www/pvs6
+        try_files {path} /index.html
+        file_server
+    }
+}

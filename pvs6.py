@@ -24,7 +24,10 @@ Usage:
   python pvs6.py history             # Show hourly energy report (all collected data)
   python pvs6.py history --start 2025-01-01 --end 2025-01-31
 
+Settings come from config.toml (see config.example.toml).
+
 Required for new firmware authentication (any of these):
+  serial = "..." in config.toml
   export PVS6_SERIAL=<your serial number>   # recommended for automation
   --serial <serial number>                  # command-line flag
 
@@ -32,7 +35,7 @@ Options:
   --host HOST         PVS6 IP address (default: 172.27.153.1)
   --serial SN         PVS6 serial number (last 5 chars used as password)
   --db FILE           SQLite database path (default: pvs6_data.db)
-  --interval SECS     Polling interval for collect command (default: 60)
+  --interval SECS     Polling interval for collect command (default: 20)
   --start YYYY-MM-DD  Start date for history command
   --end YYYY-MM-DD    End date for history command
 
@@ -51,6 +54,8 @@ import time
 import urllib3
 from datetime import datetime
 from typing import Optional
+
+import site_config
 
 try:
     import requests
@@ -79,9 +84,6 @@ def sd_notify(message: str) -> None:
 
 # --- Constants ---
 
-DEFAULT_HOST = "172.27.153.1"
-DEFAULT_DB = "pvs6_data.db"
-DEFAULT_INTERVAL = 60  # seconds
 AUTH_USER = "ssm_owner"
 NEW_FIRMWARE_BUILD = 61840
 
@@ -655,6 +657,7 @@ def query_hourly(
         prod_kwh = _delta(prod_start, prod_end)
         imp_kwh = _delta(imp_start, imp_end)
         exp_kwh = _delta(exp_start, exp_end)
+        has_meter = imp_kwh is not None or exp_kwh is not None
         cons_kwh = (prod_kwh or 0.0) + (imp_kwh or 0.0) - (exp_kwh or 0.0)
 
         rows.append({
@@ -662,7 +665,7 @@ def query_hourly(
             "production_kwh": prod_kwh,
             "grid_import_kwh": imp_kwh,
             "grid_export_kwh": exp_kwh,
-            "consumption_kwh": cons_kwh if (prod_kwh is not None) else None,
+            "consumption_kwh": cons_kwh if (prod_kwh is not None and has_meter) else None,
             "avg_production_kw": avg_prod,
             "avg_grid_kw": avg_grid,
             "reading_count": count,
@@ -681,9 +684,13 @@ def cmd_status(client: PVS6Client) -> None:
     ts = datetime.fromtimestamp(r["timestamp"])
     print(f"  Time:           {ts.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"  Production:     {r['production_kw']:+.3f} kW")
-    print(f"  Grid:           {r['grid_kw']:+.3f} kW  "
-          f"({'importing' if r['grid_kw'] > 0 else 'exporting' if r['grid_kw'] < 0 else 'balanced'})")
-    print(f"  Consumption:    {r['consumption_kw']:+.3f} kW")
+    if (r["grid_imported_lifetime_kwh"] is None and r["grid_exported_lifetime_kwh"] is None
+            and not r["grid_kw"]):
+        print("  Grid and home consumption: not measured (no consumption meter found)")
+    else:
+        print(f"  Grid:           {r['grid_kw']:+.3f} kW  "
+              f"({'importing' if r['grid_kw'] > 0 else 'exporting' if r['grid_kw'] < 0 else 'balanced'})")
+        print(f"  Consumption:    {r['consumption_kw']:+.3f} kW")
     if r.get("production_lifetime_kwh") is not None:
         print(f"  Lifetime Solar: {r['production_lifetime_kwh']:.1f} kWh")
     if r.get("grid_imported_lifetime_kwh") is not None:
@@ -948,6 +955,7 @@ def _parse_build_from_swver(swver: str) -> int:
 # --- CLI ---
 
 def build_parser() -> argparse.ArgumentParser:
+    cfg = site_config.load()  # config.toml, overridden by PVS6_* environment variables
     parser = argparse.ArgumentParser(
         description="SunPower PVS6 local energy monitor",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -955,18 +963,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--host",
-        default=os.environ.get("PVS6_HOST", DEFAULT_HOST),
-        help=f"PVS6 IP address (default: {DEFAULT_HOST})",
+        default=cfg.host,
+        help=f"PVS6 IP address (default: {cfg.host})",
     )
     parser.add_argument(
         "--serial",
-        default=os.environ.get("PVS6_SERIAL"),
+        default=cfg.serial,
         help="PVS6 serial number (required for firmware >= build 61840)",
     )
     parser.add_argument(
         "--db",
-        default=os.environ.get("PVS6_DB", DEFAULT_DB),
-        help=f"SQLite database file (default: {DEFAULT_DB})",
+        default=cfg.db,
+        help=f"SQLite database file (default: {cfg.db})",
     )
     parser.add_argument(
         "--debug",
@@ -986,33 +994,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="Poll continuously and store to SQLite"
     )
 
+    # SUPPRESS: when omitted here, keep the value parsed (or defaulted) above.
     collect_parser.add_argument(
         "--host",
-        default=DEFAULT_HOST,
-        help=f"PVS6 IP address (default: {DEFAULT_HOST})"
+        default=argparse.SUPPRESS,
+        help=f"PVS6 IP address (default: {cfg.host})"
     )
 
     collect_parser.add_argument(
         "--serial",
+        default=argparse.SUPPRESS,
         help="PVS6 serial number (required for new firmware authentication)"
     )
 
     collect_parser.add_argument(
         "--db",
-        default=DEFAULT_DB,
-        help=f"SQLite database file (default: {DEFAULT_DB})"
+        default=argparse.SUPPRESS,
+        help=f"SQLite database file (default: {cfg.db})"
     )
 
     collect_parser.add_argument(
         "--interval",
         type=int,
-        default=int(os.environ.get("PVS6_INTERVAL", DEFAULT_INTERVAL)),
-        help=f"Polling interval in seconds (default: {DEFAULT_INTERVAL})"
+        default=cfg.interval,
+        help=f"Polling interval in seconds (default: {cfg.interval})"
     )
 
     collect_parser.add_argument(
         "--debug",
         action="store_true",
+        default=argparse.SUPPRESS,
         help="Print debug info"
     )
 
@@ -1030,7 +1041,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> None:
-    parser = build_parser()
+    try:
+        parser = build_parser()
+    except site_config.ConfigError as e:
+        sys.exit(f"Error: {e}")
     args = parser.parse_args(argv)
 
     client = PVS6Client(

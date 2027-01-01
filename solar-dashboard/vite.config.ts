@@ -18,12 +18,11 @@ export default defineConfig({
   server: {
     host: true,          // ⭐ THIS exposes Vite to your LAN ⭐
     port: 5173,          // optional but recommended
-    allowedHosts: ['pvs6-pi.taildcc9dd.ts.net'],
+    allowedHosts: ['.ts.net'],  // any Tailscale name
     proxy: {
       '/api': {
-        target: 'https://pvs6-pi.taildcc9dd.ts.net:8444',
-        changeOrigin: true,
-        secure: false
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true
       }
     }
   }

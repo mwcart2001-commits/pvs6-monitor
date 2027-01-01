@@ -42,9 +42,10 @@ A modern, responsive UI built with:
 - Tailwind CSS
 - High‑contrast, industrial‑style components
 
-It provides two main views:
-- **Dashboard** — hourly kWh or instantaneous power
-- **Status** — solar generation, home load, net power, grid import
+It is a single page. Live solar generation, home load, net power and grid import are always shown at the top, with three views below:
+- **Energy Summary** — kWh by day, week, month or year
+- **Panel Status** — power, voltage, current and temperature for each panel
+- **Dynamic Power** — instantaneous power (kW) over a day
 
 ### **4. Systemd Services**
 The system uses systemd for:

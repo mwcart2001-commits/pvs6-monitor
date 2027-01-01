@@ -1,10 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import DashboardPage from '../pages/DashboardPage.vue'
-import CurrentSystemPage from '../pages/CurrentSystemPage.vue'
 
 const routes = [
   { path: '/', component: DashboardPage },
-  { path: '/current-system', component: CurrentSystemPage }
+  // Old status page; its panels are now a tab on the dashboard
+  { path: '/current-system', redirect: '/' }
 ]
 
 export default createRouter({

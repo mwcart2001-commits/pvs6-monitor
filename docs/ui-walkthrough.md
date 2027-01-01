@@ -1,82 +1,56 @@
 # UI Walkthrough
 
-The PVS6 Monitoring System UI is organized into two primary views:
+The PVS6 Monitoring System UI is a single page. Live values are always shown at the top, and three buttons below them switch between views:
 
-- **Dashboard** — focused on energy and power over time  
-- **Status** — focused on current system operating conditions  
-
-This page walks through each view and what it represents.
-
----
-
-## Dashboard
-
-The Dashboard provides a time‑based view of system behavior. It can display either:
-
-- **Hourly energy (kWh)** for a selected day, or  
-- **Instantaneous power (kW)** over time  
-
-A toggle or control allows switching between these two modes.
-
-### Hourly Energy (kWh) Mode
-
-In this mode, the chart shows how much energy was produced in each hour of the day.
-
-- Bars represent **kWh per hour**  
-- Useful for understanding production patterns  
-- Helps compare morning vs. afternoon performance  
-
-![Hourly kWh](images/dashboard-hourly-kwh.png)
-
-### Instantaneous Power Mode
-
-In this mode, the chart shows **instantaneous power (kW)** over time.
-
-- Line chart of power vs. time  
-- Useful for seeing ramps, dips, and cloud effects  
-- Helps visualize inverter behavior throughout the day  
-
-![Instantaneous Power](images/dashboard-instant-power.png)
+- **Energy Summary** — energy by day, week, month or year (shown first)  
+- **Panel Status** — readings for each panel  
+- **Dynamic Power** — power over the course of a day  
 
 ---
 
-## Status Page
-
-The Status page focuses on **current system conditions**—what the system is doing *right now*.
-
-![Status Page](images/status-main.png)
-
-### System Overview Metrics
-
-The top section shows four key real‑time values:
+## Live Values
 
 - **Solar Generation** — current solar power output (kW)  
 - **Home Load** — current power consumption of the home (kW)  
-- **Net Power** — solar minus load (kW), indicating import/export tendency  
-- **Grid Import Power** — power currently being drawn from the grid (kW)  
-
-These values provide an at‑a‑glance view of how the system is interacting with the home and the grid.
+- **Net Power** — currently shows the same reading as Grid Import (kW)  
+- **Grid Import** — power currently being drawn from the grid (kW)  
 
 ---
 
-## Panel Layout (if present on Status page)
+## Energy Summary
 
-Below the system overview, the Status page can include a **panel layout** showing per‑panel metrics.
+Bars show generation and home use in kWh, and a line shows grid import (+) or export (−).
+
+- Choose **Day**, **Week**, **Month** or **Year**; Day shows each hour  
+- Use the arrows or the date picker to move to another period  
+- **Export CSV** downloads the selected period  
+
+---
+
+## Panel Status
+
+One tile per panel, arranged by its position on the roof (R1C1, R1C2, etc.).
+
+- Choose **Power**, **Voltage**, **Current** or **Temperature**  
+- Tile color indicates panel status  
+
+This view helps identify underperforming or offline panels.
 
 ![Panel Layout](images/status-panels.png)
 
-Each panel tile may include:
-- Panel ID (e.g., R1C1, R1C2, etc.)  
-- Current power or voltage  
-- Basic health indication (if available)  
+---
 
-This layout helps identify underperforming or offline panels.
+## Dynamic Power
+
+A line chart of production, consumption and grid power (kW) over the selected day. Useful for seeing ramps, dips, and cloud effects.
+
+![Dynamic Power](images/dashboard-instant-power.png)
 
 ---
 
 ## Mobile Behavior
 
-Both the Dashboard and Status views are designed to remain usable on smaller screens:
+The dashboard is designed to remain usable on smaller screens:
 
 - Charts stack vertically  
 - System overview cards wrap into multiple rows  
@@ -90,9 +64,8 @@ Both the Dashboard and Status views are designed to remain usable on smaller scr
 
 Planned improvements include:
 
-- Clearer mode toggle between hourly kWh and instantaneous power  
 - Additional context on net vs. grid power  
 - Visual indicators for import vs. export  
-- More detailed per‑panel metrics on the Status page  
+- More detailed per‑panel metrics in the Panel Status view  
 
 

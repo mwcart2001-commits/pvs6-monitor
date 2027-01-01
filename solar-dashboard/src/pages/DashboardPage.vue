@@ -1,13 +1,12 @@
 <script setup>
 import { ref, onMounted } from "vue";
 import DailyChart from "../components/DailyChart.vue";
-import DailyHourlyChart from "../components/DailyHourlyChart.vue";
 import EnergySummaryChart from "../components/EnergySummaryChart.vue";
+import PanelStatus from "../components/PanelStatus.vue";
 import CurrentPowerStatus from "../components/CurrentPowerStatus.vue"
 import EnergySummary from "../components/EnergySummary.vue"
 
-const view = ref("hourly");
-//const view = ref("power");
+const view = ref("summary");
 
 // ⭐ Mode indicator state
 const mode = ref("unknown");
@@ -35,30 +34,6 @@ onMounted(async () => {
     <!-- Toggle Buttons (moved below) -->
     <div class="flex gap-3 mb-4 justify-center">
       <button
-        @click="view = 'power'"
-        :class="[
-          'px-4 py-2 rounded font-medium',
-          view === 'power'
-            ? 'bg-blue-600 text-white'
-            : 'bg-gray-200 text-gray-700'
-        ]"
-      >
-        Dynamic Power (kW)
-      </button>
-
-      <button
-        @click="view = 'hourly'"
-        :class="[
-          'px-4 py-2 rounded font-medium',
-          view === 'hourly'
-            ? 'bg-blue-600 text-white'
-            : 'bg-gray-200 text-gray-700'
-        ]"
-      >
-        Hourly Energy (kWh)
-      </button>
-
-      <button
         @click="view = 'summary'"
         :class="[
           'px-4 py-2 rounded font-medium',
@@ -69,13 +44,37 @@ onMounted(async () => {
       >
         Energy Summary
       </button>
+
+      <button
+        @click="view = 'panels'"
+        :class="[
+          'px-4 py-2 rounded font-medium',
+          view === 'panels'
+            ? 'bg-blue-600 text-white'
+            : 'bg-gray-200 text-gray-700'
+        ]"
+      >
+        Panel Status
+      </button>
+
+      <button
+        @click="view = 'power'"
+        :class="[
+          'px-4 py-2 rounded font-medium',
+          view === 'power'
+            ? 'bg-blue-600 text-white'
+            : 'bg-gray-200 text-gray-700'
+        ]"
+      >
+        Dynamic Power (kW)
+      </button>
     </div>
 
     <!-- Chart Display -->
     <div>
-      <DailyHourlyChart v-if="view === 'hourly'" />
-      <DailyChart v-if="view === 'power'" />
       <EnergySummaryChart v-if="view === 'summary'" />
+      <PanelStatus v-if="view === 'panels'" />
+      <DailyChart v-if="view === 'power'" />
     </div>
 
   </div>

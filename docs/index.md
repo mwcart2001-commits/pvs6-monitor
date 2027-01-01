@@ -27,7 +27,7 @@ This documentation site serves as both a technical reference and a portfolio art
   Planned releases and future direction.
 
 - 🖥️ **[UI Walkthrough](ui-walkthrough.md)**  
-  Screenshots and explanation of the Dashboard + Status pages.
+  Screenshots and explanation of the dashboard and its views.
 
 ---
 

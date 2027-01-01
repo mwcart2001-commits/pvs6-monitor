@@ -1,0 +1,11 @@
+[Unit]
+Description=PVS6 database backup
+
+[Service]
+Type=oneshot
+User=@USER@
+Environment=DB_PATH=@DIR@/pvs6_data.db
+Environment=BACKUP_DIR=@DIR@/backups
+Environment=LOG_DIR=@DIR@/logs/backup
+# Emails only if ~/.config/pvs6/alert.env exists; otherwise a failure is just logged.
+ExecStart=@DIR@/scripts/backup/alert_on_failure.sh "PVS6 nightly backup" @DIR@/scripts/backup/backup.sh

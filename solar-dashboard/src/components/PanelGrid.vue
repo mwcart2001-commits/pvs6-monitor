@@ -10,25 +10,15 @@
     </div>
 
     <div v-else>
-      <!-- Row 1 -->
-      <div class="flex flex-wrap justify-center gap-2">
+      <div
+        v-for="row in rows"
+        :key="row.name"
+        class="flex flex-wrap justify-center gap-2"
+      >
         <PanelTile
-          v-for="panel in row1Panels"
-          :key="panel.physical_label"
-          :label="panel.physical_label"
-          :value="formatValue(panel)"
-          :unit="unitForMetric"
-          :status="panel.status"
-          class="w-20 sm:w-24"
-        />
-      </div>
-
-      <!-- Row 2 -->
-      <div class="flex flex-wrap justify-center gap-2">
-        <PanelTile
-          v-for="panel in row2Panels"
-          :key="panel.physical_label"
-          :label="panel.physical_label"
+          v-for="panel in row.panels"
+          :key="panel.inverter_serial"
+          :label="tileLabel(panel)"
           :value="formatValue(panel)"
           :unit="unitForMetric"
           :status="panel.status"
@@ -85,11 +75,24 @@ function formatValue(panel) {
   return raw
 }
 
-const row1Panels = computed(() =>
-  panels.value.filter(p => p.physical_label?.startsWith('R1'))
-)
+// One row per R number. Panels without an R#C# label go in a last row.
+const rows = computed(() => {
+  const groups = new Map()
+  for (const panel of panels.value) {
+    const name = panel.physical_label?.match(/^R\d+/)?.[0] ?? 'other'
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name).push(panel)
+  }
+  const rowNumber = name => (name === 'other' ? Infinity : Number(name.slice(1)))
+  return [...groups]
+    .map(([name, items]) => ({ name, panels: items }))
+    .sort((a, b) => rowNumber(a.name) - rowNumber(b.name))
+})
 
-const row2Panels = computed(() =>
-  panels.value.filter(p => p.physical_label?.startsWith('R2'))
-)
+// Unlabelled panels show the end of their serial so they can be told apart
+function tileLabel(panel) {
+  return panel.physical_label === 'UNKNOWN'
+    ? panel.inverter_serial.slice(-5)
+    : panel.physical_label
+}
 </script>

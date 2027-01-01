@@ -1,0 +1,15 @@
+[Unit]
+Description=PVS6 collector
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/venv/bin/python -u pvs6.py collect
+Restart=always
+RestartSec=15
+WatchdogSec=300
+
+[Install]
+WantedBy=multi-user.target

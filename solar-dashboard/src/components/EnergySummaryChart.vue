@@ -59,11 +59,12 @@
 
     <div v-if="totals" class="flex flex-wrap gap-6 text-sm mb-3">
       <span>Generation: <b>{{ totals.production_kwh }} kWh</b></span>
-      <span>
+      <span v-if="totals.grid_kwh === null">Grid and home use: <b>not measured</b></span>
+      <span v-if="totals.grid_kwh !== null">
         Grid: <b>{{ totals.grid_kwh }} kWh</b>
         ({{ totals.grid_kwh >= 0 ? "net import" : "net export" }})
       </span>
-      <span>Home use: <b>{{ totals.consumption_kwh }} kWh</b></span>
+      <span v-if="totals.consumption_kwh !== null">Home use: <b>{{ totals.consumption_kwh }} kWh</b></span>
     </div>
 
     <div style="height: 380px;">

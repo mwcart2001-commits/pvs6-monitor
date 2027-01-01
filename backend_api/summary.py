@@ -8,6 +8,8 @@ Sign convention (matches the collector in pvs6.py):
     grid_kwh  < 0  -> net export to the grid
     consumption_kwh = production_kwh + grid_kwh
 
+Without a consumption meter, grid and consumption are None.
+
 All times are the server's local time. Each hourly row is stamped with the
 *end* of its hour (the hour 13:00-14:00 is stamped 14:00).
 """
@@ -56,6 +58,15 @@ def period_range(period: str, anchor: date) -> tuple[datetime, datetime]:
     raise ValueError(f"unknown period: {period!r}")
 
 
+def _no_meter(conn: sqlite3.Connection, start_ts: int, end_ts: int) -> bool:
+    """True if [start_ts, end_ts) has readings but none from a consumption meter."""
+    in_period = "SELECT 1 FROM readings WHERE timestamp >= ? AND timestamp < ?"
+    grid = " AND (grid_imported_lifetime_kwh IS NOT NULL OR grid_exported_lifetime_kwh IS NOT NULL)"
+    args = (start_ts, end_ts)
+    return (conn.execute(in_period + " LIMIT 1", args).fetchone() is not None
+            and conn.execute(in_period + grid + " LIMIT 1", args).fetchone() is None)
+
+
 def hourly_energy(conn: sqlite3.Connection, start: datetime, end: datetime) -> list[dict]:
     """One row per hour in [start, end), stamped with the end of the hour.
 
@@ -84,7 +95,10 @@ def hourly_energy(conn: sqlite3.Connection, start: datetime, end: datetime) -> l
 
     # MAX within an hour stands for the value at the hour's end (counters only
     # rise, apart from tiny night-time drops). Per counter, remember the last value seen to diff against.
-    last = [_counter_before(conn, c, start_ts) for c in _COUNTERS]
+    # Without a meter, skip the grid counters: looking for one would scan every reading.
+    no_meter = _no_meter(conn, start_ts, end_ts)
+    last = [None if no_meter and c != _COUNTERS[0] else _counter_before(conn, c, start_ts)
+            for c in _COUNTERS]
 
     out = []
     hour_ts = first_hour
@@ -104,6 +118,9 @@ def hourly_energy(conn: sqlite3.Connection, start: datetime, end: datetime) -> l
         prod, imp, exp = deltas
         if prod is None and imp is None and exp is None:
             out.append({"end": hour_end, "production_kwh": None,
+                        "grid_kwh": None, "consumption_kwh": None})
+        elif no_meter:
+            out.append({"end": hour_end, "production_kwh": prod,
                         "grid_kwh": None, "consumption_kwh": None})
         else:
             prod, imp, exp = prod or 0.0, imp or 0.0, exp or 0.0
@@ -167,7 +184,11 @@ def _monthly_energy(conn: sqlite3.Connection, year: int) -> list[dict] | None:
     starts = [datetime(year, m, 1) for m in range(1, 13)] + [datetime(year + 1, 1, 1)]
     edges = [int(d.timestamp()) for d in starts]
     deltas = []
+    no_meter = _no_meter(conn, edges[0], edges[-1])
     for column in _COUNTERS:
+        if no_meter and column != _COUNTERS[0]:
+            deltas.append([0.0] * 12)  # summary() blanks these
+            continue
         values = [_counter_before(conn, column, ts) for ts in edges]
         out = []
         for i in range(12):
@@ -215,6 +236,9 @@ def summary(conn: sqlite3.Connection, period: str, anchor: date) -> dict:
 
     totals = {k: _round(sum(r[k] or 0.0 for r in hourly))
               for k in ("production_kwh", "grid_kwh", "consumption_kwh")}
+    if _no_meter(conn, int(start.timestamp()), int(end.timestamp())):
+        for values in (*buckets, totals):
+            values["grid_kwh"] = values["consumption_kwh"] = None
     return {
         "period": period,
         "resolution": resolution,
