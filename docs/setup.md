@@ -48,9 +48,11 @@ To turn OneDrive off: `sudo systemctl disable --now pvs6-onedrive.timer && sudo 
 ## Updating
 
 ```bash
-git pull
-bash install.sh
+cd ~/pvs6-monitor
+bash update.sh
 ```
+
+It pulls the latest code, then rebuilds the dashboard, restarts a service or runs the full installer, depending on what changed. The first run may use the full installer. If an update fails, run it again.
 
 `config.toml` and the database are left alone.
 

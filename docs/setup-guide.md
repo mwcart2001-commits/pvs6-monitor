@@ -174,7 +174,7 @@ Start with the logs: `journalctl -u pvs6-collector -n 50` for readings, or `jour
 - **Backups:** they run every night at 2:30 and sit on the same card as the database. If you didn't set up OneDrive, copy one to another computer now and then.
 - **Disk space:** check with `df -h /` every few months. Old readings are never deleted.
 - **Pi updates:** run `sudo apt update && sudo apt full-upgrade -y` monthly.
-- **App updates:** run `cd ~/pvs6-monitor && git pull && bash install.sh`. Your settings and history are kept.
+- **App updates:** run `cd ~/pvs6-monitor && bash update.sh`. Your settings and history are kept.
 
 ## Sources
 
