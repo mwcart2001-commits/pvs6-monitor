@@ -101,7 +101,10 @@ fi
 
 step "Installing system packages"
 sudo apt-get update
-sudo apt-get install -y git curl python3-venv sqlite3 nodejs npm caddy
+packages=(git curl python3-venv sqlite3 caddy)
+# Node.js from NodeSource includes npm and conflicts with the separate npm package
+command -v npm >/dev/null || packages+=(nodejs npm)
+sudo apt-get install -y "${packages[@]}"
 
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
     || fail "Python 3.11 or newer is needed. Use the current Raspberry Pi OS."
